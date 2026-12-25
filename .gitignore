@@ -1,0 +1,20 @@
+# Tajne
+.env
+*.env
+!*.env.example
+
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+
+# Flutter
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Arhive i buildovi
+*.zip
+*.apk
