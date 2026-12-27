@@ -65,7 +65,7 @@ namespace Knjigoteka.Services.Services
                 .Where(x => x.Employee.BranchId == req.BranchId && x.SaleDate >= from && x.SaleDate <= to)
                 .ToListAsync();
 
-            var borrowed = await _context.Borrowings
+            var borrowed = await _context.Loans
                 .Where(x => x.BranchId == req.BranchId && x.BorrowedAt >= from && x.BorrowedAt <= to)
                 .ToListAsync();
 

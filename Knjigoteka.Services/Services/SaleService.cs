@@ -18,11 +18,11 @@ public class SaleService : ISaleService
     public async Task<SaleResponse> InsertAsync(SaleInsert request)
     {
         if (request.Items == null || request.Items.Count == 0)
-            throw new Exception("Prodaja mora sadržavati barem jednu stavku.");
+            throw new Exception("A sale needs at least one item.");
 
         var employee = await _db.Employees
-            .Include(e => e.User)
-            .FirstOrDefaultAsync(e => e.UserId == request.EmployeeId)
+            .Include(e => e.Account)
+            .FirstOrDefaultAsync(e => e.AccountId == request.EmployeeId)
             ?? throw new Exception("Employee not found.");
 
         var branchId = employee.BranchId;
@@ -40,15 +40,15 @@ public class SaleService : ISaleService
             var bb = await _db.BookBranches
                 .Include(b => b.Book)
                 .FirstOrDefaultAsync(b => b.BranchId == branchId && b.BookId == item.BookId)
-                ?? throw new Exception($"Knjiga (id={item.BookId}) nije dostupna u poslovnici!");
+                ?? throw new Exception($"Book (id={item.BookId}) is not available at this branch.");
 
             if (item.Quantity <= 0)
-                throw new Exception("Količina mora biti > 0!");
+                throw new Exception("Quantity must be greater than 0.");
 
-            if (item.Quantity > bb.QuantityForSale)
-                throw new Exception($"Nema dovoljno knjiga '{bb.Book.Title}' na stanju (max {bb.QuantityForSale})!");
+            if (item.Quantity > bb.CopiesForSale)
+                throw new Exception($"Not enough copies of '{bb.Book.Title}' in stock (at most {bb.CopiesForSale}).");
 
-            bb.QuantityForSale -= item.Quantity;
+            bb.CopiesForSale -= item.Quantity;
 
             decimal unitPrice = bb.Book.Price;
 
@@ -67,7 +67,7 @@ public class SaleService : ISaleService
         await _db.SaveChangesAsync();
 
         var full = await _db.Sales
-            .Include(s => s.Employee).ThenInclude(e => e.User)
+            .Include(s => s.Employee).ThenInclude(e => e.Account)
             .Include(s => s.Employee).ThenInclude(e => e.Branch)
             .Include(s => s.Items).ThenInclude(si => si.Book)
             .FirstOrDefaultAsync(s => s.Id == sale.Id);
@@ -79,7 +79,7 @@ public class SaleService : ISaleService
     public async Task<List<SaleResponse>> GetAllAsync(int? branchId = null, DateTime? dateFrom = null, DateTime? dateTo = null)
     {
         var q = _db.Sales
-            .Include(s => s.Employee).ThenInclude(e => e.User)
+            .Include(s => s.Employee).ThenInclude(e => e.Account)
             .Include(s => s.Employee).ThenInclude(e => e.Branch)
             .Include(s => s.Items).ThenInclude(i => i.Book)
             .AsQueryable();
@@ -100,8 +100,8 @@ public class SaleService : ISaleService
     {
         Id = sale.Id,
         EmployeeId = sale.EmployeeId,
-        EmployeeName = $"{sale.Employee.User.FirstName} {sale.Employee.User.LastName}",
-        BranchId = sale.Employee.BranchId, // Iz employee-a
+        EmployeeName = $"{sale.Employee.Account.FirstName} {sale.Employee.Account.LastName}",
+        BranchId = sale.Employee.BranchId, // From the employee
         BranchName = sale.Employee.Branch.Name,
         SaleDate = sale.SaleDate,
         TotalAmount = sale.TotalAmount,

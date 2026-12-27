@@ -3,14 +3,14 @@ using Knjigoteka.Services.Interfaces;
 
 namespace Knjigoteka.Services.Services
 {
-    public class RabbitMQConnectionManager : IRabbitMQService, IDisposable
+    public class RabbitMQService : IRabbitMQService, IDisposable
     {
         private readonly ConnectionFactory _factory;
         private IConnection? _connection;
         private bool _disposed = false;
         private readonly RabbitMQ.Client.IModel channel;
 
-        public RabbitMQConnectionManager()
+        public RabbitMQService()
         {
             var host = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? "localhost";
             var username = Environment.GetEnvironmentVariable("RABBITMQ_USERNAME") ?? "guest";
@@ -28,7 +28,7 @@ namespace Knjigoteka.Services.Services
                 TopologyRecoveryEnabled = true
             };
 
-            // retry logika
+            // retry logic
             const int maxRetries = 20;
             for (int i = 1; i <= maxRetries; i++)
             {
@@ -42,8 +42,8 @@ namespace Knjigoteka.Services.Services
                 {
                     Console.WriteLine($"RabbitMQ not ready, attempt {i}/{maxRetries}: {ex.Message}");
                     if (i == maxRetries)
-                        throw; // nakon max pokušaja digni exception
-                    Thread.Sleep(3000); // čekaj 3 sekunde prije sljedećeg pokušaja
+                        throw; // give up after the last attempt
+                    Thread.Sleep(3000); // wait 3 seconds before the next attempt
                 }
             }
 

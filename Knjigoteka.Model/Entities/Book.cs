@@ -25,10 +25,10 @@ namespace Knjigoteka.Model.Entities
         [CurrentYearRangeAttribute(0)]
         public int Year { get; set; }
         [Range(0, int.MaxValue)]
-        public int CentralStock { get; set; }
+        public int WarehouseStock { get; set; }
         [NotMapped]
         public int CalculatedTotalQuantity =>
-            (BookBranches?.Sum(bb => bb.QuantityForBorrow + bb.QuantityForSale) ?? 0) + CentralStock;
+            (BookBranches?.Sum(bb => bb.LibraryCopies + bb.CopiesForSale) ?? 0) + WarehouseStock;
         [Required]
         [MaxLength(1000)]
         public string ShortDescription { get; set; } = null!;
@@ -42,7 +42,7 @@ namespace Knjigoteka.Model.Entities
         [ForeignKey(nameof(LanguageId))]
         public Language Language { get; set; } = null!;
         public ICollection<BookBranch> BookBranches { get; set; } = new List<BookBranch>();
-        public ICollection<Review> Reviews { get; set; } = new List<Review>();
+        public ICollection<Rating> Ratings { get; set; } = new List<Rating>();
 
     }
 }

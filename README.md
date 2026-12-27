@@ -4,7 +4,7 @@ A chain of branches that sells books and lends them. Customers use a mobile app 
 
 The backend is ASP.NET Core on .NET 10 with EF Core, Postgres, RabbitMQ and Stripe (test mode). The apps are written in Flutter.
 
-The project is being rebuilt piece by piece (see the [spec](https://github.com/AmerPupo/Knjigoteka/issues/1)). The two apps in `Knjigoteka.UI` are the old ones. They are not tested against this backend and will be replaced.
+The project is being rebuilt piece by piece (see the [spec](https://github.com/AmerPupo/Knjigoteka/issues/1)). The two apps in `Knjigoteka.UI` are the old ones. They no longer work with this backend and will be replaced.
 
 ## Start the backend
 
@@ -25,7 +25,7 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 The first start creates the database and fills it with sample data.
 
-To start again from an empty database, run `docker compose down -v` and then step 2. This deletes everything you have added.
+To start again from an empty database, run `docker compose down -v` and then step 2. This deletes everything you have added. You have to do this once if your database was created before the names in the code changed.
 
 ## Run the tests
 
@@ -58,7 +58,7 @@ flutter run
 | Role | Email | Password | App |
 |---|---|---|---|
 | Admin | admin@knjigoteka.local | Admin123! | desktop |
-| Employee | radnik@knjigoteka.local | Radnik123! | desktop |
+| Employee | employee@knjigoteka.local | Employee123! | desktop |
 | Customer | ana@knjigoteka.local | Ana123! | mobile |
 
 ## Stripe test card

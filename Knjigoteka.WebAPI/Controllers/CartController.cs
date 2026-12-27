@@ -8,7 +8,7 @@ namespace Knjigoteka.WebAPI.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize(Roles = "User,Admin,Employee")]
+    [Authorize(Roles = "Customer,Admin,Employee")]
     public class CartController : ControllerBase
     {
         private readonly ICartService _service;

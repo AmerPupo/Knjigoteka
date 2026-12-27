@@ -25,7 +25,7 @@ namespace Knjigoteka.Services.Services
             var options = new PaymentIntentCreateOptions
             {
                 Amount = (long)(amount * 100),
-                Currency = "usd",
+                Currency = "eur",
                 AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions
                 {
                     Enabled = true

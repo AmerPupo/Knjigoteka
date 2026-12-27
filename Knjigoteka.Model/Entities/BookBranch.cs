@@ -10,14 +10,14 @@ namespace Knjigoteka.Model.Entities
         [Required]
 
         public int BranchId { get; set; }
-        public bool SupportsBorrowing { get; set; }
+        public bool SupportsLoans { get; set; }
 
         [Required]
-        [Range(0, int.MaxValue, ErrorMessage = "Quantity for borrowing must be zero or more.")]
-        public int QuantityForBorrow { get; set; }
+        [Range(0, int.MaxValue, ErrorMessage = "Library copies must be zero or more.")]
+        public int LibraryCopies { get; set; }
         [Required]
-        [Range(0, int.MaxValue, ErrorMessage = "Quantity for sale must be zero or more.")]
-        public int QuantityForSale { get; set; }
+        [Range(0, int.MaxValue, ErrorMessage = "Copies for sale must be zero or more.")]
+        public int CopiesForSale { get; set; }
         [ForeignKey(nameof(BookId))]
         public Book Book { get; set; } = null!;
         [ForeignKey(nameof(BranchId))]

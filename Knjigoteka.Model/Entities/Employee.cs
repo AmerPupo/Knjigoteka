@@ -8,15 +8,15 @@ namespace Knjigoteka.Model.Entities
         [Key]
         public int Id { get; set; }
         [Required]
-        public int UserId { get; set; }
+        public int AccountId { get; set; }
         [Required]
         public int BranchId { get; set; }
         [Required]
         public DateTime EmploymentDate { get; set; } = DateTime.UtcNow;
         [Required]
         public bool IsActive { get; set; }
-        [ForeignKey(nameof(UserId))]
-        public User User { get; set; } = null!;
+        [ForeignKey(nameof(AccountId))]
+        public Account Account { get; set; } = null!;
         [ForeignKey(nameof(BranchId))]
         public Branch Branch { get; set; } = null!;
     }

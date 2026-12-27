@@ -70,7 +70,7 @@ services:
   knjigoteka-subscriber:
     build:
       context: .
-      dockerfile: ReservationEmailConsumer/Dockerfile
+      dockerfile: AvailabilityAlertEmailConsumer/Dockerfile
     environment:
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_USERNAME=${RABBITMQ_USERNAME}

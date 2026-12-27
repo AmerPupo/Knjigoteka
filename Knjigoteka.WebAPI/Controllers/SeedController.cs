@@ -40,7 +40,7 @@ namespace Knjigoteka.WebAPI.Controllers
                 {
                     new Role { Name = "Admin" },
                     new Role { Name = "Employee" },
-                    new Role { Name = "User" }
+                    new Role { Name = "Customer" }
                 });
                 await _db.SaveChangesAsync();
             }
@@ -62,34 +62,34 @@ namespace Knjigoteka.WebAPI.Controllers
                 var citySa = await _db.Cities.OrderBy(x => x.Id).Skip(1).FirstAsync();
                 await _db.Branches.AddRangeAsync(new[]
                 {
-                    new Branch { Name = "Centralna", Address = "Zlatnih ljiljana 1", CityId = cityTuzla.Id, PhoneNumber = "035-123-456" },
-                    new Branch { Name = "Sarajevska", Address = "Titova 22", CityId = citySa.Id, PhoneNumber = "033-987-654" }
+                    new Branch { Name = "Tuzla", Address = "Zlatnih ljiljana 1", CityId = cityTuzla.Id, PhoneNumber = "035-123-456" },
+                    new Branch { Name = "Sarajevo", Address = "Titova 22", CityId = citySa.Id, PhoneNumber = "033-987-654" }
                 });
                 await _db.SaveChangesAsync();
             }
 
-            var hasher = new PasswordHasher<User>();
-            if (!await _db.Users.AnyAsync())
+            var hasher = new PasswordHasher<Account>();
+            if (!await _db.Accounts.AnyAsync())
             {
-                await _db.Users.AddRangeAsync(new[]
+                await _db.Accounts.AddRangeAsync(new[]
                 {
-                    MakeUser(1, "admin@knjigoteka.local", "Admin", "Glavni", "Admin123!", hasher),
-                    MakeUser(2, "radnik@knjigoteka.local", "Emir", "Radnik", "Radnik123!", hasher),
-                    MakeUser(3, "pupo@knjigoteka.local", "Pupo", "Korisnik", "Pupo123!", hasher),
-                    MakeUser(3, "ana@knjigoteka.local", "Ana", "Knjiga", "Ana123!", hasher)
+                    MakeAccount(1, "admin@knjigoteka.local", "Admin", "Knjigoteka", "Admin123!", hasher),
+                    MakeAccount(2, "employee@knjigoteka.local", "Emir", "Employee", "Employee123!", hasher),
+                    MakeAccount(3, "pupo@knjigoteka.local", "Pupo", "Customer", "Pupo123!", hasher),
+                    MakeAccount(3, "ana@knjigoteka.local", "Ana", "Reader", "Ana123!", hasher)
                 });
                 await _db.SaveChangesAsync();
             }
 
-            var branchCentral = await _db.Branches.FirstAsync();
-            var employeeUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == "radnik@knjigoteka.local");
-            if (employeeUser != null && !await _db.Employees.AnyAsync(e => e.UserId == employeeUser.Id))
+            var firstBranch = await _db.Branches.FirstAsync();
+            var employeeAccount = await _db.Accounts.FirstOrDefaultAsync(a => a.Email == "employee@knjigoteka.local");
+            if (employeeAccount != null && !await _db.Employees.AnyAsync(e => e.AccountId == employeeAccount.Id))
             {
                 await _db.Employees.AddAsync(new Employee
                 {
-                    UserId = employeeUser.Id,
+                    AccountId = employeeAccount.Id,
                     EmploymentDate = DateTime.UtcNow.AddYears(-1),
-                    BranchId = branchCentral.Id,
+                    BranchId = firstBranch.Id,
                     IsActive = true
                 });
                 await _db.SaveChangesAsync();
@@ -99,10 +99,10 @@ namespace Knjigoteka.WebAPI.Controllers
             {
                 await _db.Genres.AddRangeAsync(new[]
                 {
-                    new Genre { Name = "Roman" },
-                    new Genre { Name = "Naučna fantastika" },
+                    new Genre { Name = "Novel" },
+                    new Genre { Name = "Science fiction" },
                     new Genre { Name = "Drama" },
-                    new Genre { Name = "Psihologija" }
+                    new Genre { Name = "Psychology" }
                 });
                 await _db.SaveChangesAsync();
             }
@@ -110,14 +110,14 @@ namespace Knjigoteka.WebAPI.Controllers
             {
                 await _db.Languages.AddRangeAsync(new[]
                 {
-                    new Language { Name = "Bosanski" },
-                    new Language { Name = "Engleski" },
-                    new Language { Name = "Njemački" }
+                    new Language { Name = "Bosnian" },
+                    new Language { Name = "English" },
+                    new Language { Name = "German" }
                 });
                 await _db.SaveChangesAsync();
             }
 
-            var genreRoman = await _db.Genres.FirstAsync();
+            var genreNovel = await _db.Genres.FirstAsync();
             var langBos = await _db.Languages.FirstAsync();
             if (!await _db.Books.AnyAsync())
             {
@@ -126,61 +126,61 @@ namespace Knjigoteka.WebAPI.Controllers
                     new Book {
                         Title = "Derviš i smrt",
                         Author = "Meša Selimović",
-                        GenreId = genreRoman.Id,
+                        GenreId = genreNovel.Id,
                         LanguageId = langBos.Id,
                         ISBN = "9789958002341",
                         Year = 1966,
                         Price = 21,
-                        CentralStock = 14,
-                        ShortDescription = "Kultni roman, filozofska drama.",
+                        WarehouseStock = 14,
+                        ShortDescription = "A cult novel and philosophical drama.",
                         BookImage = LoadImageOrNull("dervis.jpg")
                     },
                     new Book {
                         Title = "Na Drini ćuprija",
                         Author = "Ivo Andrić",
-                        GenreId = genreRoman.Id,
+                        GenreId = genreNovel.Id,
                         LanguageId = langBos.Id,
                         ISBN = "9789958001234",
                         Year = 1945,
                         Price = 19,
-                        CentralStock = 10,
-                        ShortDescription = "Ep o jednom mostu i jednom gradu.",
+                        WarehouseStock = 10,
+                        ShortDescription = "An epic about a bridge and a town.",
                         BookImage = LoadImageOrNull("cuprija.jpg")
                     },
                     new Book {
                         Title = "Prokleta avlija",
                         Author = "Ivo Andrić",
-                        GenreId = genreRoman.Id,
+                        GenreId = genreNovel.Id,
                         LanguageId = langBos.Id,
                         ISBN = "9789958004321",
                         Year = 1954,
                         Price = 18,
-                        CentralStock = 7,
-                        ShortDescription = "Roman o zatvoru i krivici.",
+                        WarehouseStock = 7,
+                        ShortDescription = "A novel about prison and guilt.",
                         BookImage = LoadImageOrNull("avlija.jpg")
                     },
                     new Book {
                         Title = "The Great Gatsby",
                         Author = "F. Scott Fitzgerald",
-                        GenreId = genreRoman.Id,
+                        GenreId = genreNovel.Id,
                         LanguageId = langBos.Id,
                         ISBN = "9780743273565",
                         Year = 1925,
                         Price = 25,
-                        CentralStock = 12,
-                        ShortDescription = "Kultni roman o bogatstvu i propasti u doba džez ere.",
+                        WarehouseStock = 12,
+                        ShortDescription = "A cult novel about wealth and ruin in the Jazz Age.",
                         BookImage = LoadImageOrNull("gatsby.jpg")
                     },
                     new Book {
                         Title = "1984",
                         Author = "George Orwell",
-                        GenreId = genreRoman.Id,
+                        GenreId = genreNovel.Id,
                         LanguageId = langBos.Id,
                         ISBN = "9780451524935",
                         Year = 1949,
                         Price = 20,
-                        CentralStock = 16,
-                        ShortDescription = "Distopijski roman o totalitarnoj kontroli i gubitku slobode.",
+                        WarehouseStock = 16,
+                        ShortDescription = "A dystopian novel about totalitarian control and the loss of freedom.",
                         BookImage = LoadImageOrNull("1984.jpg")
                     }
                 });
@@ -189,39 +189,39 @@ namespace Knjigoteka.WebAPI.Controllers
 
             var branch1 = await _db.Branches.FirstAsync();
             var branch2 = await _db.Branches.OrderBy(x => x.Id).Skip(1).FirstAsync();
-            var knjige = await _db.Books.ToListAsync();
+            var books = await _db.Books.ToListAsync();
             if (!await _db.BookBranches.AnyAsync())
             {
                 await _db.BookBranches.AddRangeAsync(new[]
                 {
-                    new BookBranch { BranchId = branch1.Id, BookId = knjige[0].Id, QuantityForSale = 5, QuantityForBorrow = 4, SupportsBorrowing = true },
-                    new BookBranch { BranchId = branch1.Id, BookId = knjige[1].Id, QuantityForSale = 2, QuantityForBorrow = 3, SupportsBorrowing = true },
-                    new BookBranch { BranchId = branch2.Id, BookId = knjige[2].Id, QuantityForSale = 6, QuantityForBorrow = 1, SupportsBorrowing = true }
+                    new BookBranch { BranchId = branch1.Id, BookId = books[0].Id, CopiesForSale = 5, LibraryCopies = 4, SupportsLoans = true },
+                    new BookBranch { BranchId = branch1.Id, BookId = books[1].Id, CopiesForSale = 2, LibraryCopies = 3, SupportsLoans = true },
+                    new BookBranch { BranchId = branch2.Id, BookId = books[2].Id, CopiesForSale = 6, LibraryCopies = 1, SupportsLoans = true }
                 });
                 await _db.SaveChangesAsync();
             }
 
-            var userPupo = await _db.Users.FirstAsync(u => u.FirstName.ToLower() == "pupo");
+            var customerPupo = await _db.Accounts.FirstAsync(a => a.FirstName.ToLower() == "pupo");
             var branchInv = await _db.BookBranches.FirstAsync();
-            // --- SEED PAR REZERVACIJA ---
+            // --- Sample reservations ---
             if (!await _db.Reservations.AnyAsync())
             {
-                var users = await _db.Users.OrderBy(x => x.Id).ToListAsync();
-                var knjigeList = await _db.Books.ToListAsync();
+                var accounts = await _db.Accounts.OrderBy(x => x.Id).ToListAsync();
+                var bookList = await _db.Books.ToListAsync();
                 var reservations = new List<Reservation>
     {
         new Reservation
         {
-            UserId = users[2].Id, // Pupo
-            BookId = knjigeList[0].Id, // Derviš i smrt
+            CustomerId = accounts[2].Id, // Pupo
+            BookId = bookList[0].Id, // Derviš i smrt
             BranchId = branch1.Id,
             ReservedAt = DateTime.UtcNow.AddDays(-2),
             Status = ReservationStatus.Pending
         },
         new Reservation
         {
-            UserId = users[3].Id, // Ana
-            BookId = knjigeList[1].Id, // Na Drini ćuprija
+            CustomerId = accounts[3].Id, // Ana
+            BookId = bookList[1].Id, // Na Drini ćuprija
             BranchId = branch1.Id,
             ReservedAt = DateTime.UtcNow.AddDays(-1),
             Status = ReservationStatus.Claimed,
@@ -232,44 +232,44 @@ namespace Knjigoteka.WebAPI.Controllers
                 await _db.SaveChangesAsync();
             }
 
-            // --- SEED PAR POSUDBI ---
-            if (!await _db.Borrowings.AnyAsync())
+            // --- Sample loans ---
+            if (!await _db.Loans.AnyAsync())
             {
-                var users = await _db.Users.OrderBy(x => x.Id).ToListAsync();
-                var knjigeList = await _db.Books.ToListAsync();
+                var accounts = await _db.Accounts.OrderBy(x => x.Id).ToListAsync();
+                var bookList = await _db.Books.ToListAsync();
                 var reservationAna = await _db.Reservations.FirstOrDefaultAsync(r => r.Status == ReservationStatus.Claimed);
 
-                var borrowings = new List<Borrowing>
+                var loans = new List<Loan>
     {
-        new Borrowing
+        new Loan
         {
-            UserId = users[2].Id, // Pupo
-            BookId = knjigeList[0].Id, // Derviš i smrt
+            CustomerId = accounts[2].Id, // Pupo
+            BookId = bookList[0].Id, // Derviš i smrt
             BranchId = branch1.Id,
             BorrowedAt = DateTime.UtcNow.AddDays(-5),
             DueDate = DateTime.UtcNow.AddDays(10)
         },
-        new Borrowing
+        new Loan
         {
-            UserId = users[3].Id, // Ana
-            BookId = knjigeList[1].Id, // Na Drini ćuprija
+            CustomerId = accounts[3].Id, // Ana
+            BookId = bookList[1].Id, // Na Drini ćuprija
             BranchId = branch1.Id,
             BorrowedAt = DateTime.UtcNow.AddDays(-7),
             DueDate = DateTime.UtcNow.AddDays(-1),
-            ReturnedAt = DateTime.UtcNow.AddDays(-2), // Vraćeno prije roka
-            ReservationId = reservationAna?.Id // povezano s rezervacijom
+            ReturnedAt = DateTime.UtcNow.AddDays(-2), // returned before the due date
+            ReservationId = reservationAna?.Id // linked to the reservation
         },
-        new Borrowing
+        new Loan
         {
-            UserId = users[2].Id, // Pupo
-            BookId = knjigeList[2].Id, // Prokleta avlija
+            CustomerId = accounts[2].Id, // Pupo
+            BookId = bookList[2].Id, // Prokleta avlija
             BranchId = branch2.Id,
             BorrowedAt = DateTime.UtcNow.AddDays(-10),
             DueDate = DateTime.UtcNow.AddDays(-2),
-            ReturnedAt = null // nije vraćeno, kasni
+            ReturnedAt = null // not returned, overdue
         }
     };
-                await _db.Borrowings.AddRangeAsync(borrowings);
+                await _db.Loans.AddRangeAsync(loans);
                 await _db.SaveChangesAsync();
             }
 
@@ -278,48 +278,48 @@ namespace Knjigoteka.WebAPI.Controllers
             {
                 await _db.Orders.AddAsync(new Order
                 {
-                    UserId = userPupo.Id,
+                    CustomerId = customerPupo.Id,
                     OrderDate = DateTime.UtcNow.AddDays(-2),
-                    DeliveryAddress = "Moja adresa 123, Tuzla",
-                    PaymentMethod = "gotovina",
+                    DeliveryAddress = "Sample Street 123, Tuzla",
+                    PaymentMethod = "CashOnDelivery",
                     TotalAmount = 41.40m
                 });
                 await _db.SaveChangesAsync();
             }
 
-            if (!await _db.Penalties.AnyAsync())
+            if (!await _db.PenaltyPoints.AnyAsync())
             {
-                await _db.Penalties.AddAsync(new Penalty
+                await _db.PenaltyPoints.AddAsync(new PenaltyPoint
                 {
-                    UserId = userPupo.Id,
-                    Reason = "Kasni sa vraćanjem knjige",
+                    CustomerId = customerPupo.Id,
+                    Reason = "Returned after the due date",
                     CreatedAt = DateTime.UtcNow.AddDays(-2)
                 });
                 await _db.SaveChangesAsync();
             }
 
-            if (!await _db.Reviews.AnyAsync())
+            if (!await _db.Ratings.AnyAsync())
             {
-                await _db.Reviews.AddAsync(new Review
+                await _db.Ratings.AddAsync(new Rating
                 {
-                    UserId = userPupo.Id,
-                    BookId = knjige[0].Id,
-                    Rating = 5,
+                    CustomerId = customerPupo.Id,
+                    BookId = books[0].Id,
+                    Score = 5,
                     CreatedAt = DateTime.UtcNow
                 });
                 await _db.SaveChangesAsync();
             }
-            // --- SEED PAR RESTOCK REQUESTOVA ---
+            // --- Sample restock requests ---
             if (!await _db.RestockRequests.AnyAsync())
             {
-                var knjigeList = await _db.Books.ToListAsync();
+                var bookList = await _db.Books.ToListAsync();
                 var employee = await _db.Employees.FirstAsync();
 
                 var restocks = new List<RestockRequest>
     {
         new RestockRequest
         {
-            BookId = knjigeList[0].Id, // Derviš i smrt
+            BookId = bookList[0].Id, // Derviš i smrt
             BranchId = branch1.Id,
             EmployeeId = employee.Id,
             RequestDate = DateTime.UtcNow.AddDays(-8),
@@ -328,7 +328,7 @@ namespace Knjigoteka.WebAPI.Controllers
         },
         new RestockRequest
         {
-            BookId = knjigeList[1].Id, // Na Drini ćuprija
+            BookId = bookList[1].Id, // Na Drini ćuprija
             BranchId = branch2.Id,
             EmployeeId = employee.Id,
             RequestDate = DateTime.UtcNow.AddDays(-5),
@@ -337,16 +337,16 @@ namespace Knjigoteka.WebAPI.Controllers
         },
         new RestockRequest
         {
-            BookId = knjigeList[2].Id, // Prokleta avlija
+            BookId = bookList[2].Id, // Prokleta avlija
             BranchId = branch1.Id,
             EmployeeId = employee.Id,
             RequestDate = DateTime.UtcNow.AddDays(-2),
             QuantityRequested = 4,
-            Status = RestockRequestStatus.Recieved
+            Status = RestockRequestStatus.Received
         },
         new RestockRequest
         {
-            BookId = knjigeList[3].Id, // The Great Gatsby
+            BookId = bookList[3].Id, // The Great Gatsby
             BranchId = branch2.Id,
             EmployeeId = employee.Id,
             RequestDate = DateTime.UtcNow.AddDays(-12),
@@ -362,17 +362,17 @@ namespace Knjigoteka.WebAPI.Controllers
             return Ok("Knjigoteka SEED complete!");
         }
 
-        private static User MakeUser(int roleId, string email, string first, string last, string pass, PasswordHasher<User> hasher)
+        private static Account MakeAccount(int roleId, string email, string first, string last, string pass, PasswordHasher<Account> hasher)
         {
-            var u = new User
+            var account = new Account
             {
                 Email = email,
                 FirstName = first,
                 LastName = last,
                 RoleId = roleId
             };
-            u.PasswordHash = hasher.HashPassword(u, pass);
-            return u;
+            account.PasswordHash = hasher.HashPassword(account, pass);
+            return account;
         }
 
         private byte[]? LoadImageOrNull(string fileName)

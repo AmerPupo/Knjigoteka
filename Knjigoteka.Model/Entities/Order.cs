@@ -10,7 +10,7 @@ namespace Knjigoteka.Model.Entities
         [Key]
         public int Id { get; set; }
         [Required]
-        public int UserId { get; set; }
+        public int CustomerId { get; set; }
         [Required]
         public DateTime OrderDate { get; set; } = DateTime.UtcNow;
         [Precision(18, 2)]
@@ -22,8 +22,8 @@ namespace Knjigoteka.Model.Entities
         [Required]
         public OrderStatus Status { get; set; } = OrderStatus.Pending;
 
-        [ForeignKey(nameof(UserId))]
-        public User User { get; set; } = null!;
+        [ForeignKey(nameof(CustomerId))]
+        public Account Customer { get; set; } = null!;
         public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
     }
     public enum OrderStatus

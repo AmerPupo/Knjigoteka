@@ -12,21 +12,21 @@ namespace Knjigoteka.Services.Services
     public class OrderService : IOrderService
     {
         private readonly DatabaseContext _context;
-        private readonly IUserContext _user;
+        private readonly IAccountContext _accountContext;
 
-        public OrderService(DatabaseContext context, IUserContext user)
+        public OrderService(DatabaseContext context, IAccountContext accountContext)
         {
             _context = context;
-            _user = user;
+            _accountContext = accountContext;
         }
 
         public async Task<OrderResponse> CheckoutAsync(OrderCreate dto)
         {
-            var userId = _user.UserId;
+            var customerId = _accountContext.AccountId;
 
             var cart = await _context.CartItems
                 .Include(ci => ci.Book)
-                .Where(ci => ci.UserId == userId)
+                .Where(ci => ci.CustomerId == customerId)
                 .ToListAsync();
 
             if (cart.Count == 0)
@@ -45,15 +45,15 @@ namespace Knjigoteka.Services.Services
                     if (book == null)
                         throw new KeyNotFoundException($"Book (Id={ci.BookId}) not found.");
 
-                    if (book.CentralStock < ci.Quantity)
-                        throw new InvalidOperationException($"Not enough stock for '{book.Title}'. Requested: {ci.Quantity}, available: {book.CentralStock}.");
+                    if (book.WarehouseStock < ci.Quantity)
+                        throw new InvalidOperationException($"Not enough stock for '{book.Title}'. Requested: {ci.Quantity}, available: {book.WarehouseStock}.");
                 }
 
                 var total = cart.Sum(i => i.Book.Price * i.Quantity);
 
                 var order = new Order
                 {
-                    UserId = userId,
+                    CustomerId = customerId,
                     OrderDate = DateTime.UtcNow,
                     Status = OrderStatus.Pending,
                     PaymentMethod = dto.PaymentMethod,
@@ -68,8 +68,8 @@ namespace Knjigoteka.Services.Services
                 foreach (var ci in cart)
                 {
                     var book = await _context.Books.SingleAsync(b => b.Id == ci.BookId);
-                    book.CentralStock -= ci.Quantity;
-                    if (book.CentralStock < 0)
+                    book.WarehouseStock -= ci.Quantity;
+                    if (book.WarehouseStock < 0)
                         throw new InvalidOperationException($"Stock underflow for '{book.Title}'.");
 
                     orderItems.Add(new OrderItem
@@ -102,7 +102,7 @@ namespace Knjigoteka.Services.Services
         {
             Id = o.Id,
             CreatedAt = o.OrderDate,
-            UserName = o.User != null ? o.User.FirstName + " " + o.User.LastName : "",
+            CustomerName = o.Customer != null ? o.Customer.FirstName + " " + o.Customer.LastName : "",
             Status = o.Status,
             PaymentMethod = o.PaymentMethod,
             TotalAmount = o.TotalAmount,
@@ -121,8 +121,8 @@ namespace Knjigoteka.Services.Services
         {
             var orders = await _context.Orders
                 .Include(o => o.OrderItems).ThenInclude(oi => oi.Book)
-                .Include(u => u.User)
-                .Where(o => o.UserId == _user.UserId)
+                .Include(o => o.Customer)
+                .Where(o => o.CustomerId == _accountContext.AccountId)
                 .OrderByDescending(o => o.OrderDate)
                 .ToListAsync();
 
@@ -133,7 +133,7 @@ namespace Knjigoteka.Services.Services
         {
             var orders = await _context.Orders
                 .Include(o => o.OrderItems).ThenInclude(oi => oi.Book)
-                .Include(u => u.User)
+                .Include(o => o.Customer)
                 .OrderByDescending(o => o.OrderDate)
                 .ToListAsync();
 
@@ -145,7 +145,7 @@ namespace Knjigoteka.Services.Services
             if (order == null)
                 return false;
             if (order.Status != OrderStatus.Pending)
-                throw new InvalidOperationException("Order već procesiran.");
+                throw new InvalidOperationException("This order has already been processed.");
 
             order.Status = OrderStatus.Approved;
             await _context.SaveChangesAsync();
@@ -158,7 +158,7 @@ namespace Knjigoteka.Services.Services
             if (order == null)
                 return false;
             if (order.Status != OrderStatus.Pending)
-                throw new InvalidOperationException("Order već procesiran.");
+                throw new InvalidOperationException("This order has already been processed.");
 
             order.Status = OrderStatus.Rejected;
             await _context.SaveChangesAsync();

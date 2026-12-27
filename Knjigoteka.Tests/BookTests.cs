@@ -26,8 +26,8 @@ public class BookTests(ApiFixture api)
         var books = await Books(client, "/api/Books");
 
         Assert.Equal(SampleTitles, books.Select(Title));
-        Assert.Equal("Roman", books[0].GetProperty("genreName").GetString());
-        Assert.Equal("Bosanski", books[0].GetProperty("languageName").GetString());
+        Assert.Equal("Novel", books[0].GetProperty("genreName").GetString());
+        Assert.Equal("Bosnian", books[0].GetProperty("languageName").GetString());
     }
 
     [Fact]

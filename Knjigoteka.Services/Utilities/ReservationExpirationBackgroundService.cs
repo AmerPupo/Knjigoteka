@@ -14,7 +14,7 @@ namespace Knjigoteka.Services.Utilities
     {
         private readonly IServiceProvider _services;
         private readonly ILogger<ReservationExpirationBackgroundService> _logger;
-        private readonly TimeSpan _interval = TimeSpan.FromMinutes(5); // prilagodi
+        private readonly TimeSpan _interval = TimeSpan.FromMinutes(5); // adjust as needed
 
         public ReservationExpirationBackgroundService(IServiceProvider services, ILogger<ReservationExpirationBackgroundService> logger)
         {

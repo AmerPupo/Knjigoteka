@@ -8,7 +8,7 @@ namespace Knjigoteka.Model.Requests
 {
     public class EmployeeInsert
     {
-        public int UserId { get; set; }
+        public int AccountId { get; set; }
         public int BranchId { get; set; }
     }
 }

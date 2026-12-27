@@ -12,7 +12,7 @@ namespace Knjigoteka.Model.Responses
     {
         public int Id { get; set; }
         public DateTime CreatedAt { get; set; }
-        public string UserName { get; set; } = null!;
+        public string CustomerName { get; set; } = null!;
         public OrderStatus Status { get; set; }
         public decimal TotalAmount { get; set; }
         public string PaymentMethod { get; set; } = null!;

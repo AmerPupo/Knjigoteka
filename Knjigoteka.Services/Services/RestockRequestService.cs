@@ -20,13 +20,13 @@ namespace Knjigoteka.Services.Services
         IRestockRequestService
     {
         private readonly DatabaseContext _context;
-        private readonly IUserContext _user;
+        private readonly IAccountContext _accountContext;
 
-        public RestockRequestService(DatabaseContext context, IUserContext user)
+        public RestockRequestService(DatabaseContext context, IAccountContext accountContext)
             : base(context)
         {
             _context = context;
-            _user = user;
+            _accountContext = accountContext;
         }
 
         protected override IQueryable<RestockRequest> AddInclude(IQueryable<RestockRequest> query)
@@ -35,7 +35,7 @@ namespace Knjigoteka.Services.Services
                 .Include(r => r.Book)
                 .Include(r => r.Branch)
                 .Include(r => r.Employee)
-                .ThenInclude(e => e.User);
+                .ThenInclude(e => e.Account);
         }
 
         protected override IQueryable<RestockRequest> ApplyFilter(IQueryable<RestockRequest> query, RestockRequestSearchObject? search)
@@ -55,7 +55,7 @@ namespace Knjigoteka.Services.Services
         }
         public async Task<List<RestockRequestResponse>> GetByBranchAsync(int?  bookId)
         {
-            var branchId = _user.BranchId ?? throw new UnauthorizedAccessException("Employee must have a branch.");
+            var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException("Employee must have a branch.");
 
             var query = AddInclude(_context.RestockRequests)
                 .Where(r => r.BranchId == branchId && r.Status == RestockRequestStatus.Approved)
@@ -77,8 +77,8 @@ namespace Knjigoteka.Services.Services
                 BranchId = e.BranchId,
                 BranchName = e.Branch?.Name ?? "",
                 EmployeeId = e.EmployeeId,
-                EmployeeName = e.Employee?.User != null
-                ? $"{e.Employee.User.FirstName} {e.Employee.User.LastName}"
+                EmployeeName = e.Employee?.Account != null
+                ? $"{e.Employee.Account.FirstName} {e.Employee.Account.LastName}"
                 : "",
                 RequestedAt = e.RequestDate,
                 QuantityRequested = e.QuantityRequested,
@@ -88,8 +88,8 @@ namespace Knjigoteka.Services.Services
 
         protected override RestockRequest MapToEntity(RestockRequestCreate req)
         {
-            int employeeId = _user.EmployeeId ?? throw new UnauthorizedAccessException();
-            int branchId = _user.BranchId ?? throw new UnauthorizedAccessException();
+            int employeeId = _accountContext.EmployeeId ?? throw new UnauthorizedAccessException();
+            int branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
 
             return new RestockRequest
             {
@@ -103,16 +103,16 @@ namespace Knjigoteka.Services.Services
         }
         public override async Task<RestockRequestResponse> Insert(RestockRequestCreate request)
         {
-            var centralStock = await _context.Books
+            var warehouseStock = await _context.Books
                 .Where(b => b.Id == request.BookId)
-                .Select(b => b.CentralStock)
+                .Select(b => b.WarehouseStock)
                 .FirstOrDefaultAsync();
 
-            if (centralStock < request.QuantityRequested)
-                throw new Exception($"Nema dovoljno knjiga na centralnom skladištu. Maksimalno dostupno: {centralStock}.");
+            if (warehouseStock < request.QuantityRequested)
+                throw new Exception($"Not enough copies in the central warehouse. At most {warehouseStock} available.");
 
             if (request.QuantityRequested <= 0)
-                throw new Exception("Broj knjiga mora biti veći od nule.");
+                throw new Exception("The number of copies must be greater than zero.");
 
             var entity = MapToEntity(request);
             _context.RestockRequests.Add(entity);
@@ -127,7 +127,7 @@ namespace Knjigoteka.Services.Services
 
         public override async Task<PagedResult<RestockRequestResponse>> Get(RestockRequestSearchObject? search = null)
         {
-            if (_user.Role == "Admin")
+            if (_accountContext.Role == "Admin")
             {
                 return await base.Get(search);
             }
@@ -150,7 +150,7 @@ namespace Knjigoteka.Services.Services
                 throw new InvalidOperationException("Request already processed.");
 
             entity.Status = RestockRequestStatus.Approved;
-            entity.Book.CentralStock -= entity.QuantityRequested;
+            entity.Book.WarehouseStock -= entity.QuantityRequested;
             await _context.SaveChangesAsync();
             return true;
         }
@@ -174,9 +174,9 @@ namespace Knjigoteka.Services.Services
             if (entity == null)
                 return false;
 
-            if (_user.Role == "Employee")
+            if (_accountContext.Role == "Employee")
             {
-                if (entity.EmployeeId != _user.EmployeeId)
+                if (entity.EmployeeId != _accountContext.EmployeeId)
                     throw new UnauthorizedAccessException("You can only cancel your own restock requests.");
                 if (entity.Status != RestockRequestStatus.Pending)
                     throw new InvalidOperationException("Only pending requests can be cancelled.");

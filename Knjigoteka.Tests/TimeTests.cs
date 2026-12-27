@@ -11,7 +11,7 @@ public class TimeTests(ApiFixture api)
     public async Task A_sale_is_saved_with_the_current_UTC_time()
     {
         var employee = await api.Employee();
-        var me = await employee.GetFromJsonAsync<JsonElement>("/api/User/me");
+        var me = await employee.GetFromJsonAsync<JsonElement>("/api/Account/me");
         var bookId = await FirstBookId(employee);
 
         await AssertSavedNow("saleDate", () => employee.PostAsJsonAsync("/api/Sale",
@@ -46,7 +46,7 @@ public class TimeTests(ApiFixture api)
         var bookId = await FirstBookId(customer);
 
         await AssertSavedNow("createdAt",
-            () => customer.PostAsJsonAsync("/api/Review", new { bookId, rating = 4 }));
+            () => customer.PostAsJsonAsync("/api/Rating", new { bookId, score = 4 }));
     }
 
     [Theory]
@@ -80,7 +80,7 @@ public class TimeTests(ApiFixture api)
 
     private async Task<int> EmployeeBranchId()
     {
-        var me = await (await api.Employee()).GetFromJsonAsync<JsonElement>("/api/User/me");
+        var me = await (await api.Employee()).GetFromJsonAsync<JsonElement>("/api/Account/me");
         return me.GetProperty("branchId").GetInt32();
     }
 

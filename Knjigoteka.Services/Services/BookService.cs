@@ -53,7 +53,7 @@ namespace Knjigoteka.Services.Services
                 .Include(b => b.Genre)
                 .Include(b => b.Language)
                 .Include(b => b.BookBranches)
-                .Include(b => b.Reviews)
+                .Include(b => b.Ratings)
                 .FirstOrDefaultAsync(b => b.Id == id)
                 ?? throw new KeyNotFoundException("Book not found.");
 
@@ -65,7 +65,7 @@ namespace Knjigoteka.Services.Services
                 .Include(b => b.Genre)
                 .Include(b => b.Language)
                 .Include(b => b.BookBranches)
-                .Include(b => b.Reviews);
+                .Include(b => b.Ratings);
         }
         public override async Task<BookResponse> Update(int id, BookUpdate request)
         {
@@ -97,8 +97,8 @@ namespace Knjigoteka.Services.Services
 
         protected override BookResponse MapToDto(Book e)
         {
-            var avg = (e.Reviews != null && e.Reviews.Any())
-            ? (double?)Math.Round(e.Reviews.Average(r => r.Rating), 2)
+            var avg = (e.Ratings != null && e.Ratings.Any())
+            ? (double?)Math.Round(e.Ratings.Average(r => r.Score), 2)
             : null;
             return new BookResponse
             {
@@ -111,14 +111,14 @@ namespace Knjigoteka.Services.Services
                 LanguageName = e.Language.Name,
                 ISBN = e.ISBN,
                 Year = e.Year,
-                CentralStock = e.CentralStock,
-                CalculatedTotalQuantity = (e.BookBranches?.Sum(bb => bb.QuantityForBorrow + bb.QuantityForSale) ?? 0) + e.CentralStock,
+                WarehouseStock = e.WarehouseStock,
+                CalculatedTotalQuantity = (e.BookBranches?.Sum(bb => bb.LibraryCopies + bb.CopiesForSale) ?? 0) + e.WarehouseStock,
                 ShortDescription = e.ShortDescription,
                 Price = e.Price,
                 HasImage = e.BookImage != null && e.BookImage.Length > 0,
                 PhotoEndpoint = $"/books/{e.Id}/photo",
                 AverageRating = avg,
-                ReviewsCount = e.Reviews.Count(),
+                RatingsCount = e.Ratings.Count(),
             };
         }
 
@@ -132,7 +132,7 @@ namespace Knjigoteka.Services.Services
                 LanguageId = request.LanguageId,
                 ISBN = request.ISBN,
                 Year = request.Year,
-                CentralStock = request.CentralStock,
+                WarehouseStock = request.WarehouseStock,
                 ShortDescription = request.ShortDescription,
                 Price = request.Price,
                 BookImage = request.BookImage
@@ -146,7 +146,7 @@ namespace Knjigoteka.Services.Services
             entity.LanguageId = request.LanguageId;
             entity.ISBN = request.ISBN;
             entity.Year = request.Year;
-            entity.CentralStock = request.CentralStock;
+            entity.WarehouseStock = request.WarehouseStock;
             entity.ShortDescription = request.ShortDescription;
             entity.Price = request.Price;
             if (request.BookImage != null && request.BookImage.Length > 0)
@@ -159,7 +159,7 @@ namespace Knjigoteka.Services.Services
                 .Include(o => o.OrderItems)
                 .ToListAsync();
 
-            var pairs = new List<CoPurchaseInput>();
+            var pairs = new List<BookPair>();
             foreach (var o in orders)
             {
                 var items = o.OrderItems
@@ -174,10 +174,10 @@ namespace Knjigoteka.Services.Services
                     foreach (var b in items)
                     {
                         if (a == b) continue;
-                        pairs.Add(new CoPurchaseInput
+                        pairs.Add(new BookPair
                         {
-                            ProductId = (uint)a,
-                            CoProductId = (uint)b,
+                            BookId = (uint)a,
+                            OtherBookId = (uint)b,
                             Label = 1f
                         });
                     }
@@ -191,41 +191,41 @@ namespace Knjigoteka.Services.Services
 
             if (_model is null || _ml is null)
                 return new List<BookResponse>();
-            var candidateArticles = await _context.Books
+            var candidates = await _context.Books
                 .Where(b => b.Id != bookId)
                 .Include(b => b.Genre)
                 .Include(b => b.Language)
                 .Include(b => b.BookBranches)
-                .Include(b => b.Reviews)
+                .Include(b => b.Ratings)
                 .ToListAsync();
 
 
-            if (candidateArticles.Count == 0)
+            if (candidates.Count == 0)
                 return new List<BookResponse>();
 
 
-            var inputs = candidateArticles.Select(c => new CoPurchaseInput
+            var inputs = candidates.Select(c => new BookPair
             {
-                ProductId = (uint)bookId,
-                CoProductId = (uint)c.Id,
+                BookId = (uint)bookId,
+                OtherBookId = (uint)c.Id,
                 Label = 0f 
             });
 
             var inputView = _ml.Data.LoadFromEnumerable(inputs);
             var scored = _model.Transform(inputView);
 
-            var scores = _ml.Data.CreateEnumerable<CoPurchaseScore>(scored, reuseRowObject: false).ToList();
+            var scores = _ml.Data.CreateEnumerable<BookPairScore>(scored, reuseRowObject: false).ToList();
 
-            var ranked = candidateArticles.Zip(scores, (art, sc) => new { art, sc.Score })
+            var ranked = candidates.Zip(scores, (book, sc) => new { book, sc.Score })
                                           .OrderByDescending(x => x.Score)
                                           .Take(Math.Max(1, take))
-                                          .Select(x => x.art)
+                                          .Select(x => x.book)
                                           .ToList();
 
             return ranked.Select(MapToDto).ToList();
         }
 
-        private void EnsureModel(List<CoPurchaseInput> pairs)
+        private void EnsureModel(List<BookPair> pairs)
         {
             var needRebuild = (_model == null) || (DateTime.UtcNow - _modelBuiltAt > TimeSpan.FromMinutes(30));
             if (!needRebuild) return;
@@ -239,13 +239,13 @@ namespace Knjigoteka.Services.Services
                 var data = _ml.Data.LoadFromEnumerable(pairs);
 
                 var pipeline =
-                    _ml.Transforms.Conversion.MapValueToKey("ProductIdEncoded", nameof(CoPurchaseInput.ProductId))
-                      .Append(_ml.Transforms.Conversion.MapValueToKey("CoProductIdEncoded", nameof(CoPurchaseInput.CoProductId)))
+                    _ml.Transforms.Conversion.MapValueToKey("BookIdEncoded", nameof(BookPair.BookId))
+                      .Append(_ml.Transforms.Conversion.MapValueToKey("OtherBookIdEncoded", nameof(BookPair.OtherBookId)))
                       .Append(_ml.Recommendation().Trainers.MatrixFactorization(new Microsoft.ML.Trainers.MatrixFactorizationTrainer.Options
                       {
-                          MatrixColumnIndexColumnName = "ProductIdEncoded",
-                          MatrixRowIndexColumnName = "CoProductIdEncoded",
-                          LabelColumnName = nameof(CoPurchaseInput.Label),
+                          MatrixColumnIndexColumnName = "BookIdEncoded",
+                          MatrixRowIndexColumnName = "OtherBookIdEncoded",
+                          LabelColumnName = nameof(BookPair.Label),
                           LossFunction = Microsoft.ML.Trainers.MatrixFactorizationTrainer.LossFunctionType.SquareLossOneClass,
                           Alpha = 0.01,
                           Lambda = 0.025,
@@ -262,14 +262,14 @@ namespace Knjigoteka.Services.Services
 
 
 
-        private sealed class CoPurchaseInput
+        private sealed class BookPair
         {
-            public uint ProductId { get; set; }
-            public uint CoProductId { get; set; }
+            public uint BookId { get; set; }
+            public uint OtherBookId { get; set; }
             public float Label { get; set; }
         }
 
-        private sealed class CoPurchaseScore
+        private sealed class BookPairScore
         {
             public float Score { get; set; }
         }

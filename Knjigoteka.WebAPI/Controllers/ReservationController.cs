@@ -15,16 +15,16 @@ namespace Knjigoteka.WebAPI.Controllers
         : BaseCRUDController<ReservationResponse, ReservationSearchObject, ReservationRequest, ReservationRequest>
     {
         private readonly IReservationService _reservationService;
-        private readonly IUserContext _userContext;
+        private readonly IAccountContext _accountContext;
 
         public ReservationsController(
             ILogger<BaseController<ReservationResponse, ReservationSearchObject>> logger,
             IReservationService service,
-            IUserContext userContext)
+            IAccountContext accountContext)
             : base(logger, service)
         {
             _reservationService = service;
-            _userContext = userContext;
+            _accountContext = accountContext;
         }
 
         [HttpDelete("{id:int}/cancel")]
@@ -34,10 +34,10 @@ namespace Knjigoteka.WebAPI.Controllers
             var dto = await _reservationService.GetById(id);
             if (dto == null) return NotFound();
 
-            var isOwner = dto.UserId == _userContext.UserId;
-            var isStaff = _userContext.Role == "Admin" || _userContext.Role == "Employee";
+            var isOwner = dto.CustomerId == _accountContext.AccountId;
+            var isEmployeeOrAdmin = _accountContext.Role == "Admin" || _accountContext.Role == "Employee";
 
-            if (!isOwner && !isStaff) return Forbid();
+            if (!isOwner && !isEmployeeOrAdmin) return Forbid();
 
             if (isOwner && !string.Equals(dto.Status, ReservationStatus.Pending.ToString(), StringComparison.OrdinalIgnoreCase))
                 return BadRequest("You can only cancel reservations that are Pending.");
