@@ -191,7 +191,7 @@ namespace Knjigoteka.Services.Services
 
             if (_model is null || _ml is null)
                 return new List<BookResponse>();
-            var candidateArticles = await _context.Books
+            var candidates = await _context.Books
                 .Where(b => b.Id != bookId)
                 .Include(b => b.Genre)
                 .Include(b => b.Language)
@@ -200,11 +200,11 @@ namespace Knjigoteka.Services.Services
                 .ToListAsync();
 
 
-            if (candidateArticles.Count == 0)
+            if (candidates.Count == 0)
                 return new List<BookResponse>();
 
 
-            var inputs = candidateArticles.Select(c => new BookPair
+            var inputs = candidates.Select(c => new BookPair
             {
                 BookId = (uint)bookId,
                 OtherBookId = (uint)c.Id,
@@ -216,10 +216,10 @@ namespace Knjigoteka.Services.Services
 
             var scores = _ml.Data.CreateEnumerable<BookPairScore>(scored, reuseRowObject: false).ToList();
 
-            var ranked = candidateArticles.Zip(scores, (art, sc) => new { art, sc.Score })
+            var ranked = candidates.Zip(scores, (book, sc) => new { book, sc.Score })
                                           .OrderByDescending(x => x.Score)
                                           .Take(Math.Max(1, take))
-                                          .Select(x => x.art)
+                                          .Select(x => x.book)
                                           .ToList();
 
             return ranked.Select(MapToDto).ToList();

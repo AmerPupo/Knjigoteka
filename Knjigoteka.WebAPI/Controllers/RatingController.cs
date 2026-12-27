@@ -13,16 +13,16 @@ using Microsoft.AspNetCore.Mvc;
 public class RatingController : BaseCRUDController<RatingResponse, RatingSearchObject, RatingInsert, RatingUpdate>
 {
     private readonly IRatingService _service;
-    private readonly IAccountContext _account;
+    private readonly IAccountContext _accountContext;
 
     public RatingController(
         ILogger<BaseController<RatingResponse, RatingSearchObject>> logger,
         IRatingService service,
-        IAccountContext account)
+        IAccountContext accountContext)
         : base(logger, service)
     {
         _service = service;
-        _account = account;
+        _accountContext = accountContext;
     }
 
     [HttpGet("book/{bookId:int}")]
@@ -32,7 +32,7 @@ public class RatingController : BaseCRUDController<RatingResponse, RatingSearchO
 
     [HttpGet("mine")]
     public async Task<List<RatingResponse>> GetMine()
-        => await _service.GetByCustomerAsync(_account.AccountId);
+        => await _service.GetByCustomerAsync(_accountContext.AccountId);
  
 
 

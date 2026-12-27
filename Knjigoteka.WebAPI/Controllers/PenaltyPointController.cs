@@ -16,8 +16,8 @@ namespace Knjigoteka.WebAPI.Controllers
         }
 
         [HttpGet("{customerId:int}/count")]
-        public async Task<int> GetPoints(int customerId)
-            => await _penaltyPointService.GetPointsAsync(customerId);
+        public async Task<int> GetCount(int customerId)
+            => await _penaltyPointService.GetCountAsync(customerId);
 
         [HttpGet("{customerId:int}")]
         public async Task<List<PenaltyPoint>> GetByCustomer(int customerId)

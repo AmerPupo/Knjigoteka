@@ -31,7 +31,7 @@ namespace Knjigoteka.Services.Services
             await _context.SaveChangesAsync();
         }
 
-        public async Task<int> GetPointsAsync(int customerId)
+        public async Task<int> GetCountAsync(int customerId)
         {
             return await _context.PenaltyPoints.CountAsync(p => p.CustomerId == customerId);
         }

@@ -82,7 +82,7 @@ namespace Knjigoteka.WebAPI.Controllers
             }
 
             var firstBranch = await _db.Branches.FirstAsync();
-            var employeeAccount = await _db.Accounts.FirstOrDefaultAsync(u => u.Email == "employee@knjigoteka.local");
+            var employeeAccount = await _db.Accounts.FirstOrDefaultAsync(a => a.Email == "employee@knjigoteka.local");
             if (employeeAccount != null && !await _db.Employees.AnyAsync(e => e.AccountId == employeeAccount.Id))
             {
                 await _db.Employees.AddAsync(new Employee
@@ -201,7 +201,7 @@ namespace Knjigoteka.WebAPI.Controllers
                 await _db.SaveChangesAsync();
             }
 
-            var customerPupo = await _db.Accounts.FirstAsync(u => u.FirstName.ToLower() == "pupo");
+            var customerPupo = await _db.Accounts.FirstAsync(a => a.FirstName.ToLower() == "pupo");
             var branchInv = await _db.BookBranches.FirstAsync();
             // --- Sample reservations ---
             if (!await _db.Reservations.AnyAsync())

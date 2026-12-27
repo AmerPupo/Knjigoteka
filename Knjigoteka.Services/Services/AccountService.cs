@@ -20,39 +20,39 @@ public class AccountService : IAccountService
     private readonly DatabaseContext _context;
     private readonly IConfiguration _config;
     private IPenaltyPointService _penaltyPointService;
-    private IAccountContext _account;
+    private IAccountContext _accountContext;
 
-    public AccountService(DatabaseContext context, IConfiguration config, IPenaltyPointService ps, IAccountContext account)
+    public AccountService(DatabaseContext context, IConfiguration config, IPenaltyPointService ps, IAccountContext accountContext)
     {
         _context = context;
         _config = config;
         _penaltyPointService = ps;
-        _account = account;
+        _accountContext = accountContext;
     }
     public async Task<List<AccountResponse>> GetCustomersAsync(CustomerSearchObject? search)
     {
         var query = _context.Accounts
-            .Where(u => !u.IsBlocked && u.Role.Name == "Customer")
-            .Include(u => u.Role)
+            .Where(a => !a.IsBlocked && a.Role.Name == "Customer")
+            .Include(a => a.Role)
             .AsQueryable();
 
         if (search != null && !string.IsNullOrWhiteSpace(search.FTS))
         {
             var fts = search.FTS.ToLower();
-            query = query.Where(u =>
-                u.FirstName.ToLower().Contains(fts) ||
-                u.LastName.ToLower().Contains(fts) ||
-                u.Email.ToLower().Contains(fts)
+            query = query.Where(a =>
+                a.FirstName.ToLower().Contains(fts) ||
+                a.LastName.ToLower().Contains(fts) ||
+                a.Email.ToLower().Contains(fts)
             );
         }
 
-        var customers = await query.OrderBy(u => u.Id).ToListAsync();
-        return customers.Select(u => new AccountResponse
+        var customers = await query.OrderBy(a => a.Id).ToListAsync();
+        return customers.Select(a => new AccountResponse
         {
-            Id = u.Id,
-            FullName = $"{u.FirstName} {u.LastName}",
-            Email = u.Email,
-            Role = u.Role.Name,
+            Id = a.Id,
+            FullName = $"{a.FirstName} {a.LastName}",
+            Email = a.Email,
+            Role = a.Role.Name,
         }).ToList();
     }
 
@@ -62,7 +62,7 @@ public class AccountService : IAccountService
 
         if (!ValidationUtils.IsValidEmail(dto.Email))
             throw new Exception("The email address is not valid.");
-        if (await _context.Accounts.AnyAsync(u => u.Email == dto.Email))
+        if (await _context.Accounts.AnyAsync(a => a.Email == dto.Email))
             throw new Exception("Email already in use.");
         if (!ValidationUtils.IsValidPassword(dto.Password))
             throw new Exception("The password needs at least 8 characters, with an upper-case letter, a lower-case letter, a number and a special character.");
@@ -83,8 +83,8 @@ public class AccountService : IAccountService
     public async Task<LoginResponse> LoginAsync(LoginRequest dto)
     {
         var account = await _context.Accounts
-            .Include(u => u.Role)
-            .FirstOrDefaultAsync(u => u.Email == dto.Email.Trim()); // SQL Server ignored trailing spaces; Postgres does not
+            .Include(a => a.Role)
+            .FirstOrDefaultAsync(a => a.Email == dto.Email.Trim()); // SQL Server ignored trailing spaces; Postgres does not
 
         if (account == null)
             throw new UnauthorizedAccessException("Invalid credentials.");
@@ -138,8 +138,8 @@ public class AccountService : IAccountService
     }
     public async Task<bool> IsCustomerBlocked(int customerId)
     {
-        var points = await _penaltyPointService.GetPointsAsync(customerId);
-        return points >= 3;
+        var count = await _penaltyPointService.GetCountAsync(customerId);
+        return count >= 3;
     }
     public async Task BlockIfExceededPenaltyThreshold(int customerId)
     {
@@ -156,8 +156,8 @@ public class AccountService : IAccountService
     }
     public async Task<ChangePasswordResponse> ChangePasswordAsync(ChangePasswordRequest dto)
     {
-        var account = await _context.Accounts.Include(u => u.Role)
-            .FirstOrDefaultAsync(u => u.Id == _account.AccountId);
+        var account = await _context.Accounts.Include(a => a.Role)
+            .FirstOrDefaultAsync(a => a.Id == _accountContext.AccountId);
 
         if (account == null)
             throw new UnauthorizedAccessException("Account not found.");
@@ -213,8 +213,8 @@ public class AccountService : IAccountService
     }
     public async Task<EditProfileResponse> EditProfileAsync(EditProfileRequest dto)
     {
-        var account = await _context.Accounts.Include(u => u.Role)
-            .FirstOrDefaultAsync(u => u.Id == _account.AccountId);
+        var account = await _context.Accounts.Include(a => a.Role)
+            .FirstOrDefaultAsync(a => a.Id == _accountContext.AccountId);
 
         if (account == null)
             throw new UnauthorizedAccessException("Account not found.");
@@ -223,7 +223,7 @@ public class AccountService : IAccountService
             throw new Exception("The email address is not valid.");
         if (account.Email != dto.Email)
         {
-            bool exists = await _context.Accounts.AnyAsync(u => u.Email == dto.Email && u.Id != account.Id);
+            bool exists = await _context.Accounts.AnyAsync(a => a.Email == dto.Email && a.Id != account.Id);
             if (exists)
                 throw new Exception("Email already in use.");
         }
@@ -276,11 +276,11 @@ public class AccountService : IAccountService
     {
         return new AccountResponse
         {
-            Id = _account.AccountId,
-            FullName = _account.FullName,
-            Email = _account.Email,
-            Role = _account.Role,
-            BranchId = _account.BranchId,
+            Id = _accountContext.AccountId,
+            FullName = _accountContext.FullName,
+            Email = _accountContext.Email,
+            Role = _accountContext.Role,
+            BranchId = _accountContext.BranchId,
         };
 
     }

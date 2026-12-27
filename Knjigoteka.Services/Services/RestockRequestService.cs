@@ -20,13 +20,13 @@ namespace Knjigoteka.Services.Services
         IRestockRequestService
     {
         private readonly DatabaseContext _context;
-        private readonly IAccountContext _account;
+        private readonly IAccountContext _accountContext;
 
-        public RestockRequestService(DatabaseContext context, IAccountContext account)
+        public RestockRequestService(DatabaseContext context, IAccountContext accountContext)
             : base(context)
         {
             _context = context;
-            _account = account;
+            _accountContext = accountContext;
         }
 
         protected override IQueryable<RestockRequest> AddInclude(IQueryable<RestockRequest> query)
@@ -55,7 +55,7 @@ namespace Knjigoteka.Services.Services
         }
         public async Task<List<RestockRequestResponse>> GetByBranchAsync(int?  bookId)
         {
-            var branchId = _account.BranchId ?? throw new UnauthorizedAccessException("Employee must have a branch.");
+            var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException("Employee must have a branch.");
 
             var query = AddInclude(_context.RestockRequests)
                 .Where(r => r.BranchId == branchId && r.Status == RestockRequestStatus.Approved)
@@ -88,8 +88,8 @@ namespace Knjigoteka.Services.Services
 
         protected override RestockRequest MapToEntity(RestockRequestCreate req)
         {
-            int employeeId = _account.EmployeeId ?? throw new UnauthorizedAccessException();
-            int branchId = _account.BranchId ?? throw new UnauthorizedAccessException();
+            int employeeId = _accountContext.EmployeeId ?? throw new UnauthorizedAccessException();
+            int branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
 
             return new RestockRequest
             {
@@ -127,7 +127,7 @@ namespace Knjigoteka.Services.Services
 
         public override async Task<PagedResult<RestockRequestResponse>> Get(RestockRequestSearchObject? search = null)
         {
-            if (_account.Role == "Admin")
+            if (_accountContext.Role == "Admin")
             {
                 return await base.Get(search);
             }
@@ -174,9 +174,9 @@ namespace Knjigoteka.Services.Services
             if (entity == null)
                 return false;
 
-            if (_account.Role == "Employee")
+            if (_accountContext.Role == "Employee")
             {
-                if (entity.EmployeeId != _account.EmployeeId)
+                if (entity.EmployeeId != _accountContext.EmployeeId)
                     throw new UnauthorizedAccessException("You can only cancel your own restock requests.");
                 if (entity.Status != RestockRequestStatus.Pending)
                     throw new InvalidOperationException("Only pending requests can be cancelled.");

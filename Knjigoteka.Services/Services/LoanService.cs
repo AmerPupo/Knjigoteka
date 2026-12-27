@@ -13,22 +13,22 @@ using System.Text;
 public class LoanService : ILoanService
 {
     private readonly DatabaseContext _context;
-    private readonly IAccountContext _account;
-    private readonly IPenaltyPointService _penaltyPoints;
+    private readonly IAccountContext _accountContext;
+    private readonly IPenaltyPointService _penaltyPointService;
     private readonly IRabbitMQService _rabbitMQ;
     private readonly RabbitMQ.Client.IModel _channel;
     private readonly string _queueName = Environment.GetEnvironmentVariable("RABBITMQ_QUEUE") ?? "mailqueue";
-    public LoanService(DatabaseContext context, IAccountContext account, IPenaltyPointService penaltyPoints, IRabbitMQService rabbitMQ)
+    public LoanService(DatabaseContext context, IAccountContext accountContext, IPenaltyPointService penaltyPointService, IRabbitMQService rabbitMQ)
     {
         _context = context;
-        _account = account;
-        _penaltyPoints = penaltyPoints;
+        _accountContext = accountContext;
+        _penaltyPointService = penaltyPointService;
         _rabbitMQ = rabbitMQ;
         _channel = rabbitMQ.GetChannel();
     }
     public async Task<LoanResponse> CreateAsync(LoanCreate req)
     {
-        var branchId = _account.BranchId ?? throw new UnauthorizedAccessException();
+        var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
         var bookBranch = await _context.BookBranches
             .FirstOrDefaultAsync(bb => bb.BranchId == branchId && bb.BookId == req.BookId);
         if (bookBranch == null || !bookBranch.SupportsLoans)
@@ -67,10 +67,10 @@ public class LoanService : ILoanService
         await _context.SaveChangesAsync();
 
         var full = await _context.Loans
-            .Include(b => b.Book)
-            .Include(b => b.Customer)
-            .Include(b => b.Branch)
-            .FirstAsync(b => b.Id == loan.Id);
+            .Include(l => l.Book)
+            .Include(l => l.Customer)
+            .Include(l => l.Branch)
+            .FirstAsync(l => l.Id == loan.Id);
 
         return MapToDto(full);
     }
@@ -78,13 +78,13 @@ public class LoanService : ILoanService
 
     public async Task<bool> ReturnAsync(int loanId)
     {
-        var branchId = _account.BranchId ?? throw new UnauthorizedAccessException();
+        var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
 
         var loan = await _context.Loans
-            .Include(b => b.Book)
-            .Include(b => b.Customer)
-            .Include(b => b.Branch)
-            .FirstOrDefaultAsync(b => b.Id == loanId);
+            .Include(l => l.Book)
+            .Include(l => l.Customer)
+            .Include(l => l.Branch)
+            .FirstOrDefaultAsync(l => l.Id == loanId);
 
         if (loan == null) return false;
         if(loan.BranchId != branchId) throw new UnauthorizedAccessException("You are not employed at this branch.");
@@ -98,17 +98,17 @@ public class LoanService : ILoanService
             bookBranch.LibraryCopies += 1;
 
         if (loan.ReturnedAt > loan.DueDate)
-            await _penaltyPoints.AddAsync(loan.CustomerId, "Returned after the due date");
+            await _penaltyPointService.AddAsync(loan.CustomerId, "Returned after the due date");
 
         await _context.SaveChangesAsync();
-        var subs = await _context.AvailabilityAlerts
-           .Where(n => n.BookId == loan.BookId && n.BranchId == branchId)
-           .Include(n => n.Customer)
+        var alerts = await _context.AvailabilityAlerts
+           .Where(a => a.BookId == loan.BookId && a.BranchId == branchId)
+           .Include(a => a.Customer)
            .ToListAsync();
 
-        foreach (var sub in subs)
+        foreach (var alert in alerts)
         {
-            var payload = sub.Customer.Email;
+            var payload = alert.Customer.Email;
             var body = Encoding.UTF8.GetBytes(payload);
 
             _channel.BasicPublish(
@@ -118,7 +118,7 @@ public class LoanService : ILoanService
                 body: body
             );
             Console.WriteLine($"[RabbitMQ] Published payload='{payload}' to queue='{_queueName}'");
-            _context.AvailabilityAlerts.Remove(sub);
+            _context.AvailabilityAlerts.Remove(alert);
         }
 
         await _context.SaveChangesAsync();
@@ -127,36 +127,36 @@ public class LoanService : ILoanService
 
     public async Task<List<LoanResponse>> GetMineAsync()
     {
-        var customerId = _account.AccountId;
+        var customerId = _accountContext.AccountId;
         var items = await _context.Loans
-            .Include(b => b.Book).Include(b => b.Branch).Include(b => b.Customer)
-            .Where(b => b.CustomerId == customerId)
-            .OrderByDescending(b => b.BorrowedAt)
+            .Include(l => l.Book).Include(l => l.Branch).Include(l => l.Customer)
+            .Where(l => l.CustomerId == customerId)
+            .OrderByDescending(l => l.BorrowedAt)
             .ToListAsync();
         return items.Select(MapToDto).ToList();
     }
 
     public async Task<List<LoanResponse>> GetByCustomerAsync(int customerId)
     {
-        var branchId = _account.BranchId ?? throw new UnauthorizedAccessException();
+        var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
         var items = await _context.Loans
-            .Include(b => b.Book).Include(b => b.Branch).Include(b => b.Customer)
-            .Where(b => b.CustomerId == customerId && b.BranchId == branchId)
-            .OrderByDescending(b => b.BorrowedAt)
+            .Include(l => l.Book).Include(l => l.Branch).Include(l => l.Customer)
+            .Where(l => l.CustomerId == customerId && l.BranchId == branchId)
+            .OrderByDescending(l => l.BorrowedAt)
             .ToListAsync();
         return items.Select(MapToDto).ToList();
     }
 
     public async Task<List<LoanResponse>> GetByBranchAsync(int? branchId)
     {
-        if(_account.Role == "Employee")
-             branchId = _account.BranchId ?? throw new UnauthorizedAccessException();
+        if(_accountContext.Role == "Employee")
+             branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
         else if (branchId == null)
             throw new ArgumentException("BranchId is required for admins.");
         var items = await _context.Loans
-            .Include(b => b.Book).Include(b => b.Branch).Include(b => b.Customer)
-            .Where(b => b.BranchId == branchId)
-            .OrderByDescending(b => b.BorrowedAt)
+            .Include(l => l.Book).Include(l => l.Branch).Include(l => l.Customer)
+            .Where(l => l.BranchId == branchId)
+            .OrderByDescending(l => l.BorrowedAt)
             .ToListAsync();
         return items.Select(MapToDto).ToList();
     }
@@ -164,15 +164,15 @@ public class LoanService : ILoanService
     public async Task<List<LoanResponse>> GetAllAsync()
     {
         var items = await _context.Loans
-            .Include(b => b.Book).Include(b => b.Branch).Include(b => b.Customer)
-            .OrderByDescending(b => b.BorrowedAt)
+            .Include(l => l.Book).Include(l => l.Branch).Include(l => l.Customer)
+            .OrderByDescending(l => l.BorrowedAt)
             .ToListAsync();
         return items.Select(MapToDto).ToList();
     }
     public async Task<bool> DeleteAsync(int id)
     {
-        var branchId = _account.BranchId ?? throw new UnauthorizedAccessException();
-        var loan = await _context.Loans.FirstOrDefaultAsync(b => b.Id == id && b.BranchId == branchId);
+        var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
+        var loan = await _context.Loans.FirstOrDefaultAsync(l => l.Id == id && l.BranchId == branchId);
         if (loan == null) return false;
         if (loan.ReturnedAt == null)
         {
@@ -185,21 +185,21 @@ public class LoanService : ILoanService
         return true;
     }
 
-    private static LoanResponse MapToDto(Loan b) => new()
+    private static LoanResponse MapToDto(Loan l) => new()
     {
-        Id = b.Id,
-        BookId = b.BookId,
-        BookTitle = b.Book?.Title ?? "",
-        Author = b.Book?.Author ?? "",
-        CustomerId = b.CustomerId,
-        CustomerFullName = b.Customer != null ? $"{b.Customer.FirstName} {b.Customer.LastName}" : "",
-        BranchId = b.BranchId,
-        BranchName = b.Branch?.Name ?? "",
-        ReservationId = b.ReservationId,
-        BorrowedAt = b.BorrowedAt,
-        DueDate = b.DueDate,
-        ReturnedAt = b.ReturnedAt,
-        ReturnedAfterDueDate = b.ReturnedAt.HasValue && b.ReturnedAt > b.DueDate,
-        PhotoEndpoint = $"/api/books/{b.BookId}/photo",
+        Id = l.Id,
+        BookId = l.BookId,
+        BookTitle = l.Book?.Title ?? "",
+        Author = l.Book?.Author ?? "",
+        CustomerId = l.CustomerId,
+        CustomerFullName = l.Customer != null ? $"{l.Customer.FirstName} {l.Customer.LastName}" : "",
+        BranchId = l.BranchId,
+        BranchName = l.Branch?.Name ?? "",
+        ReservationId = l.ReservationId,
+        BorrowedAt = l.BorrowedAt,
+        DueDate = l.DueDate,
+        ReturnedAt = l.ReturnedAt,
+        ReturnedAfterDueDate = l.ReturnedAt.HasValue && l.ReturnedAt > l.DueDate,
+        PhotoEndpoint = $"/api/books/{l.BookId}/photo",
     };
 }

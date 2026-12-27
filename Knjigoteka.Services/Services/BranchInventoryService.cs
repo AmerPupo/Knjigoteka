@@ -147,14 +147,14 @@ namespace Knjigoteka.Services.Services
             await _context.SaveChangesAsync();
             if (bb.LibraryCopies > 0 && bb.CopiesForSale > 0)
             {
-                var subs = await _context.AvailabilityAlerts
-                    .Where(n => n.BookId == request.BookId && n.BranchId == branchId)
-                    .Include(n => n.Customer)
+                var alerts = await _context.AvailabilityAlerts
+                    .Where(a => a.BookId == request.BookId && a.BranchId == branchId)
+                    .Include(a => a.Customer)
                     .ToListAsync();
 
-                foreach (var sub in subs)
+                foreach (var alert in alerts)
                 {
-                    var payload = sub.Customer?.Email ?? "";
+                    var payload = alert.Customer?.Email ?? "";
                     if (!string.IsNullOrEmpty(payload))
                     {
                         var body = Encoding.UTF8.GetBytes(payload);
@@ -167,7 +167,7 @@ namespace Knjigoteka.Services.Services
                         );
                         Console.WriteLine($"[RabbitMQ] Published payload='{payload}' to queue='{_queueName}'");
                     }
-                    _context.AvailabilityAlerts.Remove(sub);
+                    _context.AvailabilityAlerts.Remove(alert);
                 }
 
                 await _context.SaveChangesAsync();

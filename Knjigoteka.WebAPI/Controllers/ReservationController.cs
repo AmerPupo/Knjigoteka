@@ -15,16 +15,16 @@ namespace Knjigoteka.WebAPI.Controllers
         : BaseCRUDController<ReservationResponse, ReservationSearchObject, ReservationRequest, ReservationRequest>
     {
         private readonly IReservationService _reservationService;
-        private readonly IAccountContext _account;
+        private readonly IAccountContext _accountContext;
 
         public ReservationsController(
             ILogger<BaseController<ReservationResponse, ReservationSearchObject>> logger,
             IReservationService service,
-            IAccountContext account)
+            IAccountContext accountContext)
             : base(logger, service)
         {
             _reservationService = service;
-            _account = account;
+            _accountContext = accountContext;
         }
 
         [HttpDelete("{id:int}/cancel")]
@@ -34,8 +34,8 @@ namespace Knjigoteka.WebAPI.Controllers
             var dto = await _reservationService.GetById(id);
             if (dto == null) return NotFound();
 
-            var isOwner = dto.CustomerId == _account.AccountId;
-            var isEmployeeOrAdmin = _account.Role == "Admin" || _account.Role == "Employee";
+            var isOwner = dto.CustomerId == _accountContext.AccountId;
+            var isEmployeeOrAdmin = _accountContext.Role == "Admin" || _accountContext.Role == "Employee";
 
             if (!isOwner && !isEmployeeOrAdmin) return Forbid();
 

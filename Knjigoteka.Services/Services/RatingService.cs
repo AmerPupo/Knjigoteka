@@ -13,13 +13,13 @@ public class RatingService
     : BaseCRUDService<RatingResponse, RatingSearchObject, RatingInsert, RatingUpdate, Rating>, IRatingService
 {
     private readonly DatabaseContext _context;
-    private readonly IAccountContext _account;
+    private readonly IAccountContext _accountContext;
 
-    public RatingService(DatabaseContext context, IAccountContext account)
+    public RatingService(DatabaseContext context, IAccountContext accountContext)
         : base(context)
     {
         _context = context;
-        _account = account;
+        _accountContext = accountContext;
     }
 
     protected override IQueryable<Rating> AddInclude(IQueryable<Rating> query)
@@ -45,7 +45,7 @@ public class RatingService
         var entity = await _context.Ratings.Include(r => r.Customer).FirstOrDefaultAsync(r => r.Id == id)
             ?? throw new KeyNotFoundException("Rating not found.");
 
-        if (entity.CustomerId != _account.AccountId)
+        if (entity.CustomerId != _accountContext.AccountId)
             throw new UnauthorizedAccessException("You can only change your own rating.");
 
         MapToEntity(req, entity);
@@ -59,7 +59,7 @@ public class RatingService
         if (entity == null)
             return false;
 
-        if (entity.CustomerId != _account.AccountId)
+        if (entity.CustomerId != _accountContext.AccountId)
             throw new UnauthorizedAccessException("You can only delete your own rating.");
 
         _context.Ratings.Remove(entity);
@@ -86,7 +86,7 @@ public class RatingService
         return new Rating
         {
             BookId = req.BookId,
-            CustomerId = _account.AccountId,
+            CustomerId = _accountContext.AccountId,
             Score = req.Score,
             CreatedAt = DateTime.UtcNow
         };

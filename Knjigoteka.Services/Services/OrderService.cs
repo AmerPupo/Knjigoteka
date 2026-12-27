@@ -12,17 +12,17 @@ namespace Knjigoteka.Services.Services
     public class OrderService : IOrderService
     {
         private readonly DatabaseContext _context;
-        private readonly IAccountContext _account;
+        private readonly IAccountContext _accountContext;
 
-        public OrderService(DatabaseContext context, IAccountContext account)
+        public OrderService(DatabaseContext context, IAccountContext accountContext)
         {
             _context = context;
-            _account = account;
+            _accountContext = accountContext;
         }
 
         public async Task<OrderResponse> CheckoutAsync(OrderCreate dto)
         {
-            var customerId = _account.AccountId;
+            var customerId = _accountContext.AccountId;
 
             var cart = await _context.CartItems
                 .Include(ci => ci.Book)
@@ -122,7 +122,7 @@ namespace Knjigoteka.Services.Services
             var orders = await _context.Orders
                 .Include(o => o.OrderItems).ThenInclude(oi => oi.Book)
                 .Include(o => o.Customer)
-                .Where(o => o.CustomerId == _account.AccountId)
+                .Where(o => o.CustomerId == _accountContext.AccountId)
                 .OrderByDescending(o => o.OrderDate)
                 .ToListAsync();
 

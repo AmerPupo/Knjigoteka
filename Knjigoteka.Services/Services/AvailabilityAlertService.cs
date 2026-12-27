@@ -17,18 +17,18 @@ namespace Knjigoteka.Services.Services
     public class AvailabilityAlertService : IAvailabilityAlertService
     {
         private readonly DatabaseContext _context;
-        private readonly IAccountContext _account;
+        private readonly IAccountContext _accountContext;
 
-        public AvailabilityAlertService(DatabaseContext context, IAccountContext account)
+        public AvailabilityAlertService(DatabaseContext context, IAccountContext accountContext)
         {
             _context = context;
-            _account = account;
+            _accountContext = accountContext;
         }
 
         public async Task<AvailabilityAlertResponse> CreateAsync(AvailabilityAlertCreate dto)
         {
             bool exists = await _context.AvailabilityAlerts.AnyAsync(
-                n => n.CustomerId == _account.AccountId && n.BookId == dto.BookId && n.BranchId == dto.BranchId);
+                a => a.CustomerId == _accountContext.AccountId && a.BookId == dto.BookId && a.BranchId == dto.BranchId);
             if (exists)
                 throw new InvalidOperationException("You already have an availability alert for this book.");
 
@@ -40,7 +40,7 @@ namespace Knjigoteka.Services.Services
 
             var alert = new AvailabilityAlert
             {
-                CustomerId = _account.AccountId,
+                CustomerId = _accountContext.AccountId,
                 BookId = dto.BookId,
                 BranchId = dto.BranchId,
                 RequestedAt = DateTime.UtcNow
@@ -54,10 +54,10 @@ namespace Knjigoteka.Services.Services
         public async Task<List<AvailabilityAlertResponse>> GetMyAlertsAsync()
         {
             var alerts = await _context.AvailabilityAlerts
-                .Where(r => r.CustomerId == _account.AccountId)
-                .Include(r => r.Book)
-                .Include(r => r.Branch)
-                .OrderByDescending(r => r.RequestedAt)
+                .Where(a => a.CustomerId == _accountContext.AccountId)
+                .Include(a => a.Book)
+                .Include(a => a.Branch)
+                .OrderByDescending(a => a.RequestedAt)
                 .ToListAsync();
 
             return alerts.Select(MapToDto).ToList();
@@ -66,9 +66,9 @@ namespace Knjigoteka.Services.Services
         public async Task<List<AvailabilityAlertResponse>> GetAllAsync()
         {
             var alerts = await _context.AvailabilityAlerts
-                .Include(r => r.Book)
-                .Include(r => r.Branch)
-                .OrderByDescending(r => r.RequestedAt)
+                .Include(a => a.Book)
+                .Include(a => a.Branch)
+                .OrderByDescending(a => a.RequestedAt)
                 .ToListAsync();
 
             return alerts.Select(MapToDto).ToList();
@@ -77,7 +77,7 @@ namespace Knjigoteka.Services.Services
         public async Task<bool> DeleteAsync(int id)
         {
             var alert = await _context.AvailabilityAlerts.FindAsync(id);
-            if (alert == null || alert.CustomerId != _account.AccountId)
+            if (alert == null || alert.CustomerId != _accountContext.AccountId)
                 return false;
 
             _context.AvailabilityAlerts.Remove(alert);
@@ -88,22 +88,22 @@ namespace Knjigoteka.Services.Services
         private async Task<AvailabilityAlertResponse> MapToResponse(int id)
         {
             var alert = await _context.AvailabilityAlerts
-                .Include(r => r.Book)
-                .Include(r => r.Branch)
-                .FirstAsync(r => r.Id == id);
+                .Include(a => a.Book)
+                .Include(a => a.Branch)
+                .FirstAsync(a => a.Id == id);
 
             return MapToDto(alert);
         }
 
-        private AvailabilityAlertResponse MapToDto(AvailabilityAlert r) => new()
+        private AvailabilityAlertResponse MapToDto(AvailabilityAlert a) => new()
         {
-            Id = r.Id,
-            CustomerId = r.CustomerId,
-            BookId = r.BookId,
-            BookTitle = r.Book?.Title ?? "",
-            BranchId = r.BranchId,
-            BranchName = r.Branch?.Name ?? "",
-            RequestedAt = r.RequestedAt
+            Id = a.Id,
+            CustomerId = a.CustomerId,
+            BookId = a.BookId,
+            BookTitle = a.Book?.Title ?? "",
+            BranchId = a.BranchId,
+            BranchName = a.Branch?.Name ?? "",
+            RequestedAt = a.RequestedAt
         };
     }
 

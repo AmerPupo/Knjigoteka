@@ -13,21 +13,21 @@ namespace Knjigoteka.Services.Services
     public class ReservationService
         : BaseCRUDService<ReservationResponse, ReservationSearchObject, ReservationRequest, ReservationRequest, Reservation>, IReservationService
     {
-        private readonly IAccountContext _account;
+        private readonly IAccountContext _accountContext;
         private readonly DatabaseContext _context;
         private readonly IPenaltyPointService _penaltyPointService;
         private readonly IAccountService _accountService;
         private readonly ILogger<ReservationService> _logger;
         public ReservationService(
                DatabaseContext context,
-               IAccountContext account,
+               IAccountContext accountContext,
                IPenaltyPointService penaltyPointService,
                IAccountService accountService,
                ILogger<ReservationService> logger)
                : base(context)
         {
             _context = context;
-            _account = account;
+            _accountContext = accountContext;
             _penaltyPointService = penaltyPointService;
             _accountService = accountService;
             _logger = logger;
@@ -70,7 +70,7 @@ namespace Knjigoteka.Services.Services
 
         public override async Task<ReservationResponse> Insert(ReservationRequest request)
         {
-            var customerId = _account.AccountId;
+            var customerId = _accountContext.AccountId;
 
             var existing = await _context.Reservations.AnyAsync(r =>
                 r.CustomerId == customerId &&
@@ -174,7 +174,7 @@ namespace Knjigoteka.Services.Services
                 BranchId = request.BranchId,
                 ReservedAt = DateTime.UtcNow,
                 Status = ReservationStatus.Pending,
-                CustomerId = _account.AccountId
+                CustomerId = _accountContext.AccountId
             };
         }
 
