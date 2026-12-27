@@ -137,6 +137,7 @@ public class BranchRuleTests(ApiFixture api)
         var found = Assert.Single(await employee.Items($"/api/Customers?email={email.ToUpperInvariant()}"));
         Assert.Equal(id, found.Number());
         Assert.DoesNotContain("@", found.ToString());
+        Assert.Null(found.GetProperty("role").GetString()); // nor who is staff
 
         var listed = Assert.Single(await (await api.Admin()).Items($"/api/Customers?fts={email}"));
         Assert.Equal(email, listed.GetProperty("email").GetString());
@@ -153,6 +154,19 @@ public class BranchRuleTests(ApiFixture api)
         Assert.Contains(await employee.Items("/api/Reservations?pageSize=1000"), r => r.Number() == reservation.Number());
         Assert.Equal(HttpStatusCode.NoContent,
             await employee.Status(HttpMethod.Delete, $"/api/Reservations/{reservation.Number()}/cancel"));
+    }
+
+    [Fact]
+    public async Task An_account_is_an_employee_of_one_branch_at_a_time()
+    {
+        var (home, away) = await api.Branches();
+        var employee = await api.NewEmployee(home);
+
+        var again = await (await api.Admin()).Status(HttpMethod.Post, "/api/Employee",
+            new { accountId = employee.AccountId, branchId = away });
+
+        Assert.NotEqual(HttpStatusCode.OK, again);
+        Assert.Equal(home, (await employee.App.Json("/api/Account/me")).Number("branchId"));
     }
 
     private async Task<int> BookId(int position) => (await (await api.Admin()).Items("/api/Books"))[position].Number();

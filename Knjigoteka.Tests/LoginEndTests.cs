@@ -91,5 +91,6 @@ public class LoginEndTests(ApiFixture api)
         var again = await api.NewClient().PostAsJsonAsync("/api/Account/login",
             new { email, password = ApiFixture.Password });
         Assert.False(again.IsSuccessStatusCode);
+        Assert.Empty(await (await api.Admin()).Items($"/api/Customers?email={email}"));
     }
 }

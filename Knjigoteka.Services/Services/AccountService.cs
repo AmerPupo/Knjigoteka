@@ -39,7 +39,7 @@ public class AccountService : IAccountService
             return new();
 
         var query = _context.Accounts
-            .Where(a => !a.IsBlocked)
+            .Where(a => !a.IsBlocked && !a.IsDeactivated)
             .Include(a => a.Role)
             .AsQueryable();
 
@@ -64,7 +64,7 @@ public class AccountService : IAccountService
             Id = a.Id,
             FullName = $"{a.FirstName} {a.LastName}",
             Email = isAdmin ? a.Email : null,
-            Role = a.Role.Name,
+            Role = isAdmin ? a.Role.Name : null,
         }).ToList();
     }
 

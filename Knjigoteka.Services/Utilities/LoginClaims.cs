@@ -25,7 +25,7 @@ namespace Knjigoteka.Services.Utilities
                 new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
             };
 
-            if (account.RoleId == 2)
+            if (account.Role.Name == "Employee")
             {
                 var employee = await db.Employees.AsNoTracking()
                     .FirstOrDefaultAsync(e => e.AccountId == account.Id && e.IsActive);
