@@ -13,7 +13,7 @@ namespace Knjigoteka.WebAPI.Controllers
         private readonly IOrderService _service;
         public OrderController(IOrderService service) => _service = service;
 
-        [Authorize(Roles = "User,Admin,Employee")]
+        [Authorize(Roles = "Customer,Admin,Employee")]
         [HttpPost("checkout")]
         public async Task<ActionResult<OrderResponse>> Checkout([FromBody] OrderCreate dto)
         {
@@ -32,7 +32,7 @@ namespace Knjigoteka.WebAPI.Controllers
             }
         }
 
-        [Authorize(Roles = "User,Admin,Employee")]
+        [Authorize(Roles = "Customer,Admin,Employee")]
         [HttpGet("mine")]
         public Task<List<OrderResponse>> GetMyOrders() => _service.GetMyOrdersAsync();
 

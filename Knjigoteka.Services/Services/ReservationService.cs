@@ -13,23 +13,23 @@ namespace Knjigoteka.Services.Services
     public class ReservationService
         : BaseCRUDService<ReservationResponse, ReservationSearchObject, ReservationRequest, ReservationRequest, Reservation>, IReservationService
     {
-        private readonly IUserContext _userContext;
+        private readonly IAccountContext _account;
         private readonly DatabaseContext _context;
-        private readonly IPenaltyService _penaltyService;
-        private readonly IUserService _userService;
+        private readonly IPenaltyPointService _penaltyPointService;
+        private readonly IAccountService _accountService;
         private readonly ILogger<ReservationService> _logger;
         public ReservationService(
                DatabaseContext context,
-               IUserContext userContext,
-               IPenaltyService penaltyService,
-               IUserService userService,
+               IAccountContext account,
+               IPenaltyPointService penaltyPointService,
+               IAccountService accountService,
                ILogger<ReservationService> logger)
                : base(context)
         {
             _context = context;
-            _userContext = userContext;
-            _penaltyService = penaltyService;
-            _userService = userService;
+            _account = account;
+            _penaltyPointService = penaltyPointService;
+            _accountService = accountService;
             _logger = logger;
         }
 
@@ -38,18 +38,18 @@ namespace Knjigoteka.Services.Services
             return query
                 .Include(r => r.Book)
                 .Include(r => r.Branch)
-                .Include(r => r.User);
+                .Include(r => r.Customer);
         }
 
         protected override IQueryable<Reservation> ApplyFilter(IQueryable<Reservation> query, ReservationSearchObject? search)
         {
             if (search == null) return query;
 
-            if (search.UserId.HasValue)
-                query = query.Where(r => r.UserId == search.UserId.Value);
+            if (search.CustomerId.HasValue)
+                query = query.Where(r => r.CustomerId == search.CustomerId.Value);
 
-            if(!string.IsNullOrWhiteSpace(search.UserName))
-                query = query.Where(r => r.User.FirstName.ToLower().StartsWith(search.UserName.ToLower()) || r.User.LastName.ToLower().StartsWith(search.UserName.ToLower()));
+            if(!string.IsNullOrWhiteSpace(search.CustomerName))
+                query = query.Where(r => r.Customer.FirstName.ToLower().StartsWith(search.CustomerName.ToLower()) || r.Customer.LastName.ToLower().StartsWith(search.CustomerName.ToLower()));
 
             if (search.BranchId.HasValue)
                 query = query.Where(r => r.BranchId == search.BranchId.Value);
@@ -70,29 +70,29 @@ namespace Knjigoteka.Services.Services
 
         public override async Task<ReservationResponse> Insert(ReservationRequest request)
         {
-            var userId = _userContext.UserId;
+            var customerId = _account.AccountId;
 
             var existing = await _context.Reservations.AnyAsync(r =>
-                r.UserId == userId &&
+                r.CustomerId == customerId &&
                 r.BookId == request.BookId &&
                 r.Status == ReservationStatus.Pending);
 
             if (existing)
-                throw new InvalidOperationException("Već imate aktivnu rezervaciju za ovu knjigu.");
+                throw new InvalidOperationException("You already have an active reservation for this book.");
             var bookBranch = await _context.BookBranches
             .FirstOrDefaultAsync(bb => bb.BranchId == request.BranchId && bb.BookId == request.BookId);
 
-            if (bookBranch == null || !bookBranch.SupportsBorrowing || bookBranch.QuantityForBorrow <= 0)
-                throw new InvalidOperationException("Knjiga nije dostupna za rezervaciju u ovoj poslovnici.");
+            if (bookBranch == null || !bookBranch.SupportsLoans || bookBranch.LibraryCopies <= 0)
+                throw new InvalidOperationException("This book can't be reserved at this branch.");
 
-            bookBranch.QuantityForBorrow -= 1;
+            bookBranch.LibraryCopies -= 1;
             var entity = new Reservation
             {
                 BookId = request.BookId,
                 BranchId = request.BranchId,
                 ReservedAt = DateTime.UtcNow,
                 Status = ReservationStatus.Pending,
-                UserId = userId
+                CustomerId = customerId
             };
 
             _context.Reservations.Add(entity);
@@ -101,7 +101,7 @@ namespace Knjigoteka.Services.Services
             var full = await _context.Reservations
                 .Include(r => r.Book)
                 .Include(r => r.Branch)
-                .Include(r => r.User)
+                .Include(r => r.Customer)
                 .FirstAsync(r => r.Id == entity.Id);
 
             return MapToDto(full);
@@ -127,10 +127,10 @@ namespace Knjigoteka.Services.Services
                         .FirstOrDefaultAsync(bb => bb.BookId == r.BookId && bb.BranchId == r.BranchId);
 
                     if (bookBranch != null)
-                        bookBranch.QuantityForBorrow += 1;
+                        bookBranch.LibraryCopies += 1;
 
-                    await _penaltyService.AddAsync(r.UserId, "Unclaimed reservation");
-                    await _userService.BlockIfExceededPenaltyThreshold(r.UserId);
+                    await _penaltyPointService.AddAsync(r.CustomerId, "Unclaimed reservation");
+                    await _accountService.BlockIfExceededPenaltyThreshold(r.CustomerId);
                 }
 
                 await _context.SaveChangesAsync();
@@ -152,8 +152,8 @@ namespace Knjigoteka.Services.Services
             return new ReservationResponse
             {
                 Id = entity.Id,
-                UserId = entity.UserId,
-                UserName = entity.User.FirstName + " " + entity.User.LastName,
+                CustomerId = entity.CustomerId,
+                CustomerName = entity.Customer.FirstName + " " + entity.Customer.LastName,
                 BookId = entity.BookId,
                 BookTitle = entity.Book?.Title ?? "",
                 BranchId = entity.BranchId,
@@ -174,7 +174,7 @@ namespace Knjigoteka.Services.Services
                 BranchId = request.BranchId,
                 ReservedAt = DateTime.UtcNow,
                 Status = ReservationStatus.Pending,
-                UserId = _userContext.UserId
+                CustomerId = _account.AccountId
             };
         }
 

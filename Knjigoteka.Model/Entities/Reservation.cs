@@ -11,7 +11,7 @@ namespace Knjigoteka.Model.Entities
         [Required]
         public int BookId { get; set; }
         [Required]
-        public int UserId { get; set; }
+        public int CustomerId { get; set; }
         [Required]
         public int BranchId { get; set; }
         [Required]
@@ -24,8 +24,8 @@ namespace Knjigoteka.Model.Entities
 
         [ForeignKey(nameof(BookId))]
         public Book Book { get; set; } = null!;
-        [ForeignKey(nameof(UserId))]
-        public User User { get; set; } = null!;
+        [ForeignKey(nameof(CustomerId))]
+        public Account Customer { get; set; } = null!;
         [ForeignKey(nameof(BranchId))]
         public Branch Branch { get; set; } = null!;
     }

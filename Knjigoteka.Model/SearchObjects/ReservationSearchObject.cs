@@ -8,11 +8,11 @@ namespace Knjigoteka.Model.SearchObjects
 {
     public class ReservationSearchObject : BaseSearchObject
     {
-        public int? UserId { get; set; }
+        public int? CustomerId { get; set; }
         public int? BranchId { get; set; }
         public string? Status { get; set; }
         public bool ActiveOnly { get; set; } = false;
-        public string? UserName {  get; set; }
+        public string? CustomerName {  get; set; }
     }
 
 }

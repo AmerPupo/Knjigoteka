@@ -35,7 +35,7 @@ public class OrderTests(ApiFixture api)
         var orders = await Task.WhenAll(customers.Select(CheckOut));
 
         Assert.Single(orders, order => order.StatusCode == HttpStatusCode.Created);
-        Assert.Equal(0, (await Books(admin))[0].GetProperty("centralStock").GetInt32());
+        Assert.Equal(0, (await Books(admin))[0].GetProperty("warehouseStock").GetInt32());
     }
 
     private static async Task<List<JsonElement>> Books(HttpClient client) =>
@@ -45,7 +45,7 @@ public class OrderTests(ApiFixture api)
     {
         var update = book.Deserialize<Dictionary<string, object>>()!;
         update["bookImage"] = "";
-        update["centralStock"] = copies;
+        update["warehouseStock"] = copies;
         (await admin.PutAsJsonAsync($"/api/Books/{book.GetProperty("id")}", update)).EnsureSuccessStatusCode();
     }
 
@@ -59,5 +59,5 @@ public class OrderTests(ApiFixture api)
 
     private static Task<HttpResponseMessage> CheckOut(HttpClient customer) =>
         customer.PostAsJsonAsync("/api/Order/checkout",
-            new { deliveryAddress = "Test 1", paymentMethod = "gotovina" });
+            new { deliveryAddress = "Test 1", paymentMethod = "CashOnDelivery" });
 }

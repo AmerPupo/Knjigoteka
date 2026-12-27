@@ -9,25 +9,25 @@ namespace Knjigoteka.Services.Database
 
         public DbSet<Book> Books { get; set; } = null!;
         public DbSet<BookBranch> BookBranches { get; set; } = null!;
-        public DbSet<Borrowing> Borrowings { get; set; } = null!;
+        public DbSet<Loan> Loans { get; set; } = null!;
         public DbSet<Branch> Branches { get; set; } = null!;
         public DbSet<CartItem> CartItems { get; set; } = null!;
         public DbSet<City> Cities { get; set; } = null!;
         public DbSet<Employee> Employees { get; set; } = null!;
         public DbSet<Genre> Genres { get; set; } = null!;
         public DbSet<Language> Languages { get; set; } = null!;
-        public DbSet<NotificationRequest> NotificationRequests { get; set; } = null!;
+        public DbSet<AvailabilityAlert> AvailabilityAlerts { get; set; } = null!;
         public DbSet<Order> Orders { get; set; } = null!;
         public DbSet<OrderItem> OrderItems { get; set; } = null!;
         public DbSet<Payment> Payments { get; set; } = null!;
-        public DbSet<Penalty> Penalties { get; set; } = null!;
+        public DbSet<PenaltyPoint> PenaltyPoints { get; set; } = null!;
         public DbSet<Reservation> Reservations { get; set; } = null!;
         public DbSet<RestockRequest> RestockRequests { get; set; } = null!;
-        public DbSet<Review> Reviews { get; set; } = null!;
+        public DbSet<Rating> Ratings { get; set; } = null!;
         public DbSet<Role> Roles { get; set; } = null!;
         public DbSet<Sale> Sales { get; set; } = null!;
         public DbSet<SaleItem> SalesItems { get; set; } = null!;
-        public DbSet<User> Users { get; set; } = null!;
+        public DbSet<Account> Accounts { get; set; } = null!;
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -69,14 +69,14 @@ namespace Knjigoteka.Services.Database
                       .HasForeignKey(bb => bb.BranchId)
                       .OnDelete(DeleteBehavior.Cascade);
 
-                entity.Property(bb => bb.QuantityForBorrow).HasDefaultValue(0);
-                entity.Property(bb => bb.QuantityForSale).HasDefaultValue(0);
+                entity.Property(bb => bb.LibraryCopies).HasDefaultValue(0);
+                entity.Property(bb => bb.CopiesForSale).HasDefaultValue(0);
             });
             modelBuilder.Entity<Reservation>()
             .HasIndex(r => new {
                 r.BookId,
                 r.BranchId,
-                r.UserId,
+                r.CustomerId,
                 r.Status
             });
             IgnoreCapitals(modelBuilder);
@@ -90,9 +90,9 @@ namespace Knjigoteka.Services.Database
 
             (Type Entity, string Column)[] columns =
             [
-                (typeof(User), nameof(User.Email)),
-                (typeof(User), nameof(User.FirstName)),
-                (typeof(User), nameof(User.LastName)),
+                (typeof(Account), nameof(Account.Email)),
+                (typeof(Account), nameof(Account.FirstName)),
+                (typeof(Account), nameof(Account.LastName)),
                 (typeof(Book), nameof(Book.Title)),
                 (typeof(Book), nameof(Book.Author)),
                 (typeof(Branch), nameof(Branch.Name)),

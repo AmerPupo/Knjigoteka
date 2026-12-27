@@ -34,7 +34,7 @@ namespace Knjigoteka.Model.Entities
     {
         Pending,
         Approved,
-        Recieved,
+        Received,
         Rejected
     }
 

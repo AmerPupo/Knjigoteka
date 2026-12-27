@@ -9,8 +9,8 @@ namespace Knjigoteka.Model.Responses
     public class ReservationResponse
     {
         public int Id { get; set; }
-        public int UserId {  get; set; }
-        public string UserName { get; set; }
+        public int CustomerId {  get; set; }
+        public string CustomerName { get; set; }
         public int BookId { get; set; }
         public string BookTitle { get; set; } = string.Empty;
         public int BranchId { get; set; }

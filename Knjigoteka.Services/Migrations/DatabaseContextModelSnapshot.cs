@@ -23,6 +23,81 @@ namespace Knjigoteka.Services.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "citext");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Knjigoteka.Model.Entities.Account", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("citext");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("citext");
+
+                    b.Property<bool>("IsBlocked")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("RoleId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoleId");
+
+                    b.ToTable("Accounts", t =>
+                        {
+                            t.HasCheckConstraint("CK_Account_FirstName_Length", "char_length(\"FirstName\") <= 50");
+
+                            t.HasCheckConstraint("CK_Account_LastName_Length", "char_length(\"LastName\") <= 100");
+                        });
+                });
+
+            modelBuilder.Entity("Knjigoteka.Model.Entities.AvailabilityAlert", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookId");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.ToTable("AvailabilityAlerts");
+                });
+
             modelBuilder.Entity("Knjigoteka.Model.Entities.Book", b =>
                 {
                     b.Property<int>("Id")
@@ -41,9 +116,6 @@ namespace Knjigoteka.Services.Migrations
 
                     b.Property<string>("BookImageContentType")
                         .HasColumnType("text");
-
-                    b.Property<int>("CentralStock")
-                        .HasColumnType("integer");
 
                     b.Property<int>("GenreId")
                         .HasColumnType("integer");
@@ -68,6 +140,9 @@ namespace Knjigoteka.Services.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("citext");
+
+                    b.Property<int>("WarehouseStock")
+                        .HasColumnType("integer");
 
                     b.Property<int>("Year")
                         .HasColumnType("integer");
@@ -94,17 +169,17 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<int>("BranchId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("QuantityForBorrow")
+                    b.Property<int>("CopiesForSale")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
 
-                    b.Property<int>("QuantityForSale")
+                    b.Property<int>("LibraryCopies")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
 
-                    b.Property<bool>("SupportsBorrowing")
+                    b.Property<bool>("SupportsLoans")
                         .HasColumnType("boolean");
 
                     b.HasKey("BookId", "BranchId");
@@ -112,48 +187,6 @@ namespace Knjigoteka.Services.Migrations
                     b.HasIndex("BranchId");
 
                     b.ToTable("BookBranches");
-                });
-
-            modelBuilder.Entity("Knjigoteka.Model.Entities.Borrowing", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("BookId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("BorrowedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("BranchId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("DueDate")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int?>("ReservationId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime?>("ReturnedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("UserId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BookId");
-
-                    b.HasIndex("BranchId");
-
-                    b.HasIndex("ReservationId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("Borrowings");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Branch", b =>
@@ -206,17 +239,17 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<int>("BookId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("Quantity")
+                    b.Property<int>("CustomerId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("UserId")
+                    b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
                     b.HasIndex("BookId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("CustomerId");
 
                     b.ToTable("CartItems");
                 });
@@ -250,6 +283,9 @@ namespace Knjigoteka.Services.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AccountId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("BranchId")
                         .HasColumnType("integer");
 
@@ -259,14 +295,11 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<int>("UserId")
-                        .HasColumnType("integer");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("BranchId");
+                    b.HasIndex("AccountId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("BranchId");
 
                     b.ToTable("Employees");
                 });
@@ -313,7 +346,7 @@ namespace Knjigoteka.Services.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Knjigoteka.Model.Entities.NotificationRequest", b =>
+            modelBuilder.Entity("Knjigoteka.Model.Entities.Loan", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -324,14 +357,23 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<int>("BookId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime>("BorrowedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("BranchId")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime>("RequestedAt")
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("DueDate")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("UserId")
+                    b.Property<int?>("ReservationId")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ReturnedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
@@ -339,9 +381,11 @@ namespace Knjigoteka.Services.Migrations
 
                     b.HasIndex("BranchId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("CustomerId");
 
-                    b.ToTable("NotificationRequests");
+                    b.HasIndex("ReservationId");
+
+                    b.ToTable("Loans");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Order", b =>
@@ -351,6 +395,9 @@ namespace Knjigoteka.Services.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("integer");
 
                     b.Property<string>("DeliveryAddress")
                         .IsRequired()
@@ -370,12 +417,9 @@ namespace Knjigoteka.Services.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
-                    b.Property<int>("UserId")
-                        .HasColumnType("integer");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("CustomerId");
 
                     b.ToTable("Orders");
                 });
@@ -443,7 +487,7 @@ namespace Knjigoteka.Services.Migrations
                     b.ToTable("Payments");
                 });
 
-            modelBuilder.Entity("Knjigoteka.Model.Entities.Penalty", b =>
+            modelBuilder.Entity("Knjigoteka.Model.Entities.PenaltyPoint", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -454,19 +498,48 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
-                    b.Property<int>("UserId")
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.ToTable("PenaltyPoints");
+                });
+
+            modelBuilder.Entity("Knjigoteka.Model.Entities.Rating", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Score")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("BookId");
 
-                    b.ToTable("Penalties");
+                    b.HasIndex("CustomerId");
+
+                    b.ToTable("Ratings");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Reservation", b =>
@@ -486,6 +559,9 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<DateTime?>("ClaimedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("ExpiredAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -498,16 +574,13 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
-                    b.Property<int>("UserId")
-                        .HasColumnType("integer");
-
                     b.HasKey("Id");
 
                     b.HasIndex("BranchId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("CustomerId");
 
-                    b.HasIndex("BookId", "BranchId", "UserId", "Status");
+                    b.HasIndex("BookId", "BranchId", "CustomerId", "Status");
 
                     b.ToTable("Reservations");
                 });
@@ -547,35 +620,6 @@ namespace Knjigoteka.Services.Migrations
                     b.HasIndex("EmployeeId");
 
                     b.ToTable("RestockRequests");
-                });
-
-            modelBuilder.Entity("Knjigoteka.Model.Entities.Review", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("BookId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Rating")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("UserId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BookId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("Reviews");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Role", b =>
@@ -650,48 +694,42 @@ namespace Knjigoteka.Services.Migrations
                     b.ToTable("SalesItems");
                 });
 
-            modelBuilder.Entity("Knjigoteka.Model.Entities.User", b =>
+            modelBuilder.Entity("Knjigoteka.Model.Entities.Account", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
+                    b.HasOne("Knjigoteka.Model.Entities.Role", "Role")
+                        .WithMany("Accounts")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Navigation("Role");
+                });
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasColumnType("citext");
+            modelBuilder.Entity("Knjigoteka.Model.Entities.AvailabilityAlert", b =>
+                {
+                    b.HasOne("Knjigoteka.Model.Entities.Book", "Book")
+                        .WithMany()
+                        .HasForeignKey("BookId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
-                    b.Property<string>("FirstName")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("citext");
+                    b.HasOne("Knjigoteka.Model.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
-                    b.Property<bool>("IsBlocked")
-                        .HasColumnType("boolean");
+                    b.HasOne("Knjigoteka.Model.Entities.Account", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
-                    b.Property<string>("LastName")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("citext");
+                    b.Navigation("Book");
 
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasColumnType("text");
+                    b.Navigation("Branch");
 
-                    b.Property<int>("RoleId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RoleId");
-
-                    b.ToTable("Users", t =>
-                        {
-                            t.HasCheckConstraint("CK_User_FirstName_Length", "char_length(\"FirstName\") <= 50");
-
-                            t.HasCheckConstraint("CK_User_LastName_Length", "char_length(\"LastName\") <= 100");
-                        });
+                    b.Navigation("Customer");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Book", b =>
@@ -732,39 +770,6 @@ namespace Knjigoteka.Services.Migrations
                     b.Navigation("Branch");
                 });
 
-            modelBuilder.Entity("Knjigoteka.Model.Entities.Borrowing", b =>
-                {
-                    b.HasOne("Knjigoteka.Model.Entities.Book", "Book")
-                        .WithMany()
-                        .HasForeignKey("BookId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Knjigoteka.Model.Entities.Branch", "Branch")
-                        .WithMany()
-                        .HasForeignKey("BranchId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Knjigoteka.Model.Entities.Reservation", "Reservation")
-                        .WithMany()
-                        .HasForeignKey("ReservationId");
-
-                    b.HasOne("Knjigoteka.Model.Entities.User", "User")
-                        .WithMany("Borrowings")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Book");
-
-                    b.Navigation("Branch");
-
-                    b.Navigation("Reservation");
-
-                    b.Navigation("User");
-                });
-
             modelBuilder.Entity("Knjigoteka.Model.Entities.Branch", b =>
                 {
                     b.HasOne("Knjigoteka.Model.Entities.City", "City")
@@ -784,37 +789,37 @@ namespace Knjigoteka.Services.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Knjigoteka.Model.Entities.User", "User")
+                    b.HasOne("Knjigoteka.Model.Entities.Account", "Customer")
                         .WithMany()
-                        .HasForeignKey("UserId")
+                        .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Book");
 
-                    b.Navigation("User");
+                    b.Navigation("Customer");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Employee", b =>
                 {
+                    b.HasOne("Knjigoteka.Model.Entities.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Knjigoteka.Model.Entities.Branch", "Branch")
                         .WithMany("Employees")
                         .HasForeignKey("BranchId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Knjigoteka.Model.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                    b.Navigation("Account");
 
                     b.Navigation("Branch");
-
-                    b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Knjigoteka.Model.Entities.NotificationRequest", b =>
+            modelBuilder.Entity("Knjigoteka.Model.Entities.Loan", b =>
                 {
                     b.HasOne("Knjigoteka.Model.Entities.Book", "Book")
                         .WithMany()
@@ -828,28 +833,34 @@ namespace Knjigoteka.Services.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Knjigoteka.Model.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
+                    b.HasOne("Knjigoteka.Model.Entities.Account", "Customer")
+                        .WithMany("Loans")
+                        .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Knjigoteka.Model.Entities.Reservation", "Reservation")
+                        .WithMany()
+                        .HasForeignKey("ReservationId");
 
                     b.Navigation("Book");
 
                     b.Navigation("Branch");
 
-                    b.Navigation("User");
+                    b.Navigation("Customer");
+
+                    b.Navigation("Reservation");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Order", b =>
                 {
-                    b.HasOne("Knjigoteka.Model.Entities.User", "User")
+                    b.HasOne("Knjigoteka.Model.Entities.Account", "Customer")
                         .WithMany("Orders")
-                        .HasForeignKey("UserId")
+                        .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("User");
+                    b.Navigation("Customer");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.OrderItem", b =>
@@ -882,15 +893,34 @@ namespace Knjigoteka.Services.Migrations
                     b.Navigation("Order");
                 });
 
-            modelBuilder.Entity("Knjigoteka.Model.Entities.Penalty", b =>
+            modelBuilder.Entity("Knjigoteka.Model.Entities.PenaltyPoint", b =>
                 {
-                    b.HasOne("Knjigoteka.Model.Entities.User", "User")
-                        .WithMany("Penalties")
-                        .HasForeignKey("UserId")
+                    b.HasOne("Knjigoteka.Model.Entities.Account", "Customer")
+                        .WithMany("PenaltyPoints")
+                        .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("User");
+                    b.Navigation("Customer");
+                });
+
+            modelBuilder.Entity("Knjigoteka.Model.Entities.Rating", b =>
+                {
+                    b.HasOne("Knjigoteka.Model.Entities.Book", "Book")
+                        .WithMany("Ratings")
+                        .HasForeignKey("BookId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Knjigoteka.Model.Entities.Account", "Customer")
+                        .WithMany("Ratings")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Book");
+
+                    b.Navigation("Customer");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Reservation", b =>
@@ -907,9 +937,9 @@ namespace Knjigoteka.Services.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Knjigoteka.Model.Entities.User", "User")
+                    b.HasOne("Knjigoteka.Model.Entities.Account", "Customer")
                         .WithMany("Reservations")
-                        .HasForeignKey("UserId")
+                        .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -917,7 +947,7 @@ namespace Knjigoteka.Services.Migrations
 
                     b.Navigation("Branch");
 
-                    b.Navigation("User");
+                    b.Navigation("Customer");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.RestockRequest", b =>
@@ -945,25 +975,6 @@ namespace Knjigoteka.Services.Migrations
                     b.Navigation("Branch");
 
                     b.Navigation("Employee");
-                });
-
-            modelBuilder.Entity("Knjigoteka.Model.Entities.Review", b =>
-                {
-                    b.HasOne("Knjigoteka.Model.Entities.Book", "Book")
-                        .WithMany("Reviews")
-                        .HasForeignKey("BookId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Knjigoteka.Model.Entities.User", "User")
-                        .WithMany("Reviews")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Book");
-
-                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Sale", b =>
@@ -996,22 +1007,24 @@ namespace Knjigoteka.Services.Migrations
                     b.Navigation("Sale");
                 });
 
-            modelBuilder.Entity("Knjigoteka.Model.Entities.User", b =>
+            modelBuilder.Entity("Knjigoteka.Model.Entities.Account", b =>
                 {
-                    b.HasOne("Knjigoteka.Model.Entities.Role", "Role")
-                        .WithMany("Users")
-                        .HasForeignKey("RoleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                    b.Navigation("Loans");
 
-                    b.Navigation("Role");
+                    b.Navigation("Orders");
+
+                    b.Navigation("PenaltyPoints");
+
+                    b.Navigation("Ratings");
+
+                    b.Navigation("Reservations");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Book", b =>
                 {
                     b.Navigation("BookBranches");
 
-                    b.Navigation("Reviews");
+                    b.Navigation("Ratings");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Branch", b =>
@@ -1042,25 +1055,12 @@ namespace Knjigoteka.Services.Migrations
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Role", b =>
                 {
-                    b.Navigation("Users");
+                    b.Navigation("Accounts");
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Sale", b =>
                 {
                     b.Navigation("Items");
-                });
-
-            modelBuilder.Entity("Knjigoteka.Model.Entities.User", b =>
-                {
-                    b.Navigation("Borrowings");
-
-                    b.Navigation("Orders");
-
-                    b.Navigation("Penalties");
-
-                    b.Navigation("Reservations");
-
-                    b.Navigation("Reviews");
                 });
 #pragma warning restore 612, 618
         }

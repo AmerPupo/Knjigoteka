@@ -48,7 +48,7 @@ public class ApiFixture : IAsyncLifetime
 
     public Task<HttpClient> Admin() => ClientFor("admin@knjigoteka.local", "Admin123!");
 
-    public Task<HttpClient> Employee() => ClientFor("radnik@knjigoteka.local", "Radnik123!");
+    public Task<HttpClient> Employee() => ClientFor("employee@knjigoteka.local", "Employee123!");
 
     private async Task<HttpClient> ClientFor(string email, string password)
     {
@@ -60,12 +60,12 @@ public class ApiFixture : IAsyncLifetime
     public const string Password = "Passw0rd!";
 
     public static Task<HttpResponseMessage> Register(HttpClient client, string email) =>
-        client.PostAsJsonAsync("/api/User/register",
+        client.PostAsJsonAsync("/api/Account/register",
             new { firstName = "Test", lastName = "Customer", email, password = Password });
 
     public static async Task LogIn(HttpClient client, string email, string password = Password)
     {
-        var response = await client.PostAsJsonAsync("/api/User/login", new { email, password });
+        var response = await client.PostAsJsonAsync("/api/Account/login", new { email, password });
         response.EnsureSuccessStatusCode();
         var token = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

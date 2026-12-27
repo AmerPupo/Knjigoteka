@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "AvailabilityAlertEmailConsumer": {
+      "commandName": "Project"
+    },
+    "Container (Dockerfile)": {
+      "commandName": "Docker"
+    }
+  }
+}

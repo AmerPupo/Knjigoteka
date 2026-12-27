@@ -19,7 +19,7 @@ namespace Knjigoteka.WebAPI.Controllers
             _stripeService = stripeService;
         }
 
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "Customer")]
         [HttpPost("create-payment-intent")]
         public async Task<IActionResult> CreatePaymentIntent([FromBody] CreatePaymentIntentRequest request)
         {
@@ -28,7 +28,7 @@ namespace Knjigoteka.WebAPI.Controllers
                 var options = new PaymentIntentCreateOptions
                 {
                     Amount = request.Amount, // Amount in cents
-                    Currency = "usd",
+                    Currency = "eur",
                     AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions
                     {
                         Enabled = true
@@ -42,7 +42,7 @@ namespace Knjigoteka.WebAPI.Controllers
             }
             catch (StripeException e)
             {
-                // vrati jasan JSON, ne plain text
+                // return clear JSON, not plain text
                 return BadRequest(new { error = e.Message });
             }
         }
@@ -52,7 +52,7 @@ namespace Knjigoteka.WebAPI.Controllers
             public long Amount { get; set; } // Amount in cents
         }
 
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "Customer")]
         [HttpPost("create-checkout-session")]
         public ActionResult CreateCheckoutSession([FromBody] CreateCheckoutSessionRequest request)
         {
@@ -69,7 +69,7 @@ namespace Knjigoteka.WebAPI.Controllers
                     PriceData = new SessionLineItemPriceDataOptions
                     {
                         UnitAmount = request.Amount,
-                        Currency = "usd",
+                        Currency = "eur",
                         ProductData = new SessionLineItemPriceDataProductDataOptions
                         {
                             Name = request.ProductName ?? "Default Product Name",

@@ -68,6 +68,10 @@ _Avoid_: Banned, disabled
 
 ### People
 
+**Account**:
+The login that a customer, employee or admin signs in with: a name, an email address and a password.
+_Avoid_: User
+
 **Customer**:
 A person who buys, reserves or borrows books through the mobile app.
 _Avoid_: User, client, member

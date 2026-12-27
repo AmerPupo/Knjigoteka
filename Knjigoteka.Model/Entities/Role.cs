@@ -7,8 +7,8 @@ namespace Knjigoteka.Model.Entities
         [Key]
         public int Id { get; set; }
         [Required]
-        public string Name { get; set; } = null!; // Admin, Employee, User
+        public string Name { get; set; } = null!; // Admin, Employee, Customer
 
-        public ICollection<User> Users { get; set; } = new List<User>();
+        public ICollection<Account> Accounts { get; set; } = new List<Account>();
     }
 }

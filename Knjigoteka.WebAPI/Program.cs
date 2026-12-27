@@ -34,7 +34,7 @@ builder.Configuration
        .SetBasePath(Directory.GetCurrentDirectory())
        .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
        .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true)
-       .AddEnvironmentVariables();  // .env varijable su sada u OS env
+       .AddEnvironmentVariables();  // the .env variables are now in the environment
 builder.Services.AddControllers();
 
 builder.Services.AddDbContext<DatabaseContext>(options =>
@@ -46,20 +46,20 @@ builder.Services.AddScoped<ILanguageService, LanguageService>();
 builder.Services.AddScoped<IBranchService, BranchService>();
 builder.Services.AddScoped<IBranchInventoryService, BranchInventoryService>();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<IUserContext,UserContext>();
-builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IAccountContext,AccountContext>();
+builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IReservationService, ReservationService>();
-builder.Services.AddScoped<IPenaltyService, PenaltyService>();
+builder.Services.AddScoped<IPenaltyPointService, PenaltyPointService>();
 builder.Services.AddScoped<IRestockRequestService, RestockRequestService>();
-builder.Services.AddScoped<INotificationRequestService, NotificationRequestService>();
-builder.Services.AddScoped<IBorrowingService, BorrowingService>();
+builder.Services.AddScoped<IAvailabilityAlertService, AvailabilityAlertService>();
+builder.Services.AddScoped<ILoanService, LoanService>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 builder.Services.AddScoped<ICityService, CityService>();
-builder.Services.AddScoped<IReviewService, ReviewService>();
+builder.Services.AddScoped<IRatingService, RatingService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
-builder.Services.AddSingleton<IRabbitMQService, RabbitMQConnectionManager>();
+builder.Services.AddSingleton<IRabbitMQService, RabbitMQService>();
 var stripeSecret =
     builder.Configuration["Stripe:SecretKey"]
     ?? Environment.GetEnvironmentVariable("Stripe__SecretKey")
@@ -105,7 +105,7 @@ builder.Services
             },
             OnTokenValidated = ctx =>
             {
-                Console.WriteLine($"[Auth] Token validated for user: {ctx.Principal.Identity.Name}");
+                Console.WriteLine($"[Auth] Token validated for account: {ctx.Principal.Identity.Name}");
                 return Task.CompletedTask;
             }
         };
@@ -143,7 +143,7 @@ builder.Services.AddSwaggerGen(c =>
         }
     });
 });
-builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IAccountService, AccountService>();
 
 var app = builder.Build();
 
@@ -156,8 +156,8 @@ try
     Console.WriteLine("Applying EF Core migrations (if any)...");
     await context.Database.MigrateAsync();
 
-    // Idempotentni seed
-    if (!await context.Users.AnyAsync())
+    // Seeding twice is safe
+    if (!await context.Accounts.AnyAsync())
     {
         Console.WriteLine("Database is empty. Starting data seeding...");
         var seeder = new SeedController(context, env);

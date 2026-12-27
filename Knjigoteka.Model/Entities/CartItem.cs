@@ -8,7 +8,7 @@ namespace Knjigoteka.Model.Entities
         [Key]
         public int Id { get; set; }
         [Required]
-        public int UserId { get; set; }
+        public int CustomerId { get; set; }
         [Required]
         public int BookId { get; set; }
         [Required]
@@ -16,8 +16,8 @@ namespace Knjigoteka.Model.Entities
         public int Quantity { get; set; }
         public DateTime AddedAt { get; set; } = DateTime.UtcNow;
 
-        [ForeignKey(nameof(UserId))]
-        public User User { get; set; } = null!;
+        [ForeignKey(nameof(CustomerId))]
+        public Account Customer { get; set; } = null!;
         [ForeignKey(nameof(BookId))]
         public Book Book { get; set; } = null!;
     }

@@ -1,4 +1,4 @@
-# Tajne
+# Secrets
 .env
 *.env
 !*.env.example
@@ -15,6 +15,6 @@ build/
 .flutter-plugins
 .flutter-plugins-dependencies
 
-# Arhive i buildovi
+# Archives and builds
 *.zip
 *.apk

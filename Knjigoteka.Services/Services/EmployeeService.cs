@@ -14,7 +14,7 @@ public class EmployeeService
     public EmployeeService(DatabaseContext context) : base(context) { }
 
     protected override IQueryable<Employee> AddInclude(IQueryable<Employee> query)
-        => query.Include(e => e.User).Include(e => e.Branch);
+        => query.Include(e => e.Account).Include(e => e.Branch);
 
     protected override IQueryable<Employee> ApplyFilter(IQueryable<Employee> query, EmployeeSearchObject? search)
     {
@@ -25,7 +25,7 @@ public class EmployeeService
         if (!string.IsNullOrWhiteSpace(search.NameFTS))
         {
             query = query.Where(e =>
-                (e.User.FirstName + " " + e.User.LastName).ToLower().Contains(search.NameFTS.ToLower()));
+                (e.Account.FirstName + " " + e.Account.LastName).ToLower().Contains(search.NameFTS.ToLower()));
         }
         if (search.BranchId.HasValue)
             query = query.Where(e => e.BranchId == search.BranchId.Value);
@@ -42,15 +42,15 @@ public class EmployeeService
     {
         var employee = MapToEntity(request);
 
-        var user = await _context.Users.FindAsync(request.UserId)
-            ?? throw new Exception("User not found.");
-        user.RoleId = 2;
+        var account = await _context.Accounts.FindAsync(request.AccountId)
+            ?? throw new Exception("Account not found.");
+        account.RoleId = 2;
 
         await _context.Employees.AddAsync(employee);
         await _context.SaveChangesAsync();
 
         var full = await _context.Employees
-            .Include(e => e.User)
+            .Include(e => e.Account)
             .Include(e => e.Branch)
             .FirstOrDefaultAsync(e => e.Id == employee.Id);
 
@@ -59,7 +59,7 @@ public class EmployeeService
     public override async Task<EmployeeResponse> Update(int id, EmployeeUpdate request)
     {
         var employee = await _context.Employees
-            .Include(e => e.User)   
+            .Include(e => e.Account)   
             .Include(e => e.Branch) 
             .FirstOrDefaultAsync(e => e.Id == id)
             ?? throw new Exception("Employee not found.");
@@ -67,8 +67,8 @@ public class EmployeeService
         MapToEntity(request, employee);
         await _context.SaveChangesAsync();
 
-        if (employee.User == null)
-            employee.User = await _context.Users.FindAsync(employee.UserId);
+        if (employee.Account == null)
+            employee.Account = await _context.Accounts.FindAsync(employee.AccountId);
         if (employee.Branch == null)
             employee.Branch = await _context.Branches.FindAsync(employee.BranchId);
 
@@ -83,9 +83,9 @@ public class EmployeeService
 
         employee.IsActive = false;
 
-        var user = await _context.Users.FindAsync(employee.UserId);
-        if (user != null)
-            user.RoleId = 3;
+        var account = await _context.Accounts.FindAsync(employee.AccountId);
+        if (account != null)
+            account.RoleId = 3;
 
         await _context.SaveChangesAsync();
         return true;
@@ -95,8 +95,8 @@ public class EmployeeService
         => new EmployeeResponse
         {
             Id = e.Id,
-            UserId = e.UserId,
-            FullName = $"{e.User.FirstName} {e.User.LastName}",
+            AccountId = e.AccountId,
+            FullName = $"{e.Account.FirstName} {e.Account.LastName}",
             BranchId = e.BranchId,
             BranchName = e.Branch.Name,
             EmploymentDate = e.EmploymentDate,
@@ -106,7 +106,7 @@ public class EmployeeService
     protected override Employee MapToEntity(EmployeeInsert req)
         => new Employee
         {
-            UserId = req.UserId,
+            AccountId = req.AccountId,
             BranchId = req.BranchId,
             EmploymentDate = DateTime.UtcNow,
             IsActive = true
