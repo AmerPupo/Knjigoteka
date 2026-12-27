@@ -86,8 +86,7 @@ public class LoanService : ILoanService
             .Include(l => l.Branch)
             .FirstOrDefaultAsync(l => l.Id == loanId);
 
-        if (loan == null) return false;
-        if(loan.BranchId != branchId) throw new UnauthorizedAccessException("You are not employed at this branch.");
+        if (loan == null || loan.BranchId != branchId) return false;
         if (loan.ReturnedAt != null) throw new InvalidOperationException("Book already returned.");
 
         loan.ReturnedAt = DateTime.UtcNow;

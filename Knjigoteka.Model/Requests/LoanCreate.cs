@@ -10,7 +10,6 @@ namespace Knjigoteka.Model.Requests
     {
         public int BookId { get; set; }
         public int CustomerId { get; set; }
-        public int BranchId { get; set; }
         public int? ReservationId { get; set; }
     }
 

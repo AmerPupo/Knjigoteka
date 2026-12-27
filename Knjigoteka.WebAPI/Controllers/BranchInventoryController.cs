@@ -5,9 +5,9 @@ using Knjigoteka.Model.Responses;
 using Knjigoteka.Model.SearchObjects;
 using Knjigoteka.Services.Interfaces;
 using Knjigoteka.Services.Services;
+using Knjigoteka.Services.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.ComponentModel.DataAnnotations;
 
 namespace Knjigoteka.WebAPI.Controllers
 {
@@ -18,10 +18,14 @@ namespace Knjigoteka.WebAPI.Controllers
         private readonly IBranchInventoryService _service;
         private readonly ILogger<BranchInventoryController> _logger;
 
-        public BranchInventoryController(IBranchInventoryService service, ILogger<BranchInventoryController> logger)
+        private readonly IAccountContext _accountContext;
+
+        public BranchInventoryController(IBranchInventoryService service, ILogger<BranchInventoryController> logger,
+            IAccountContext accountContext)
         {
             _service = service;
             _logger = logger;
+            _accountContext = accountContext;
         }
 
         [HttpGet]
@@ -31,10 +35,9 @@ namespace Knjigoteka.WebAPI.Controllers
 
         [HttpPut]
         [Authorize(Roles = "Employee")]
-        public async Task<IActionResult> Upsert(
-                   [Required] int branchId,
-                   [FromBody] BranchInventoryUpsert request)
+        public async Task<IActionResult> Upsert([FromBody] BranchInventoryUpsert request)
         {
+            var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
             try
             {
                 if (request == null)
@@ -68,11 +71,5 @@ namespace Knjigoteka.WebAPI.Controllers
             return Ok(result);
         }
 
-        [HttpDelete("{bookId:int}")]
-        public async Task<IActionResult> Delete(int branchId, int bookId)
-        {
-            var ok = await _service.DeleteAsync(branchId, bookId);
-            return ok ? NoContent() : NotFound();
-        }
     }
 }

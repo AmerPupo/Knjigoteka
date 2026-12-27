@@ -171,16 +171,13 @@ namespace Knjigoteka.Services.Services
         {
             var entity = await _context.RestockRequests.FindAsync(id);
 
-            if (entity == null)
+            // Someone else's request, or one for a branch the employee has left, is not found.
+            if (entity == null || entity.EmployeeId != _accountContext.EmployeeId
+                || entity.BranchId != _accountContext.BranchId)
                 return false;
 
-            if (_accountContext.Role == "Employee")
-            {
-                if (entity.EmployeeId != _accountContext.EmployeeId)
-                    throw new UnauthorizedAccessException("You can only cancel your own restock requests.");
-                if (entity.Status != RestockRequestStatus.Pending)
-                    throw new InvalidOperationException("Only pending requests can be cancelled.");
-            }
+            if (entity.Status != RestockRequestStatus.Pending)
+                throw new InvalidOperationException("Only pending requests can be cancelled.");
 
             _context.RestockRequests.Remove(entity);
             await _context.SaveChangesAsync();

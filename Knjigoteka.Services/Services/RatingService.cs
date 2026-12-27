@@ -27,8 +27,26 @@ public class RatingService
         return query.Include(r => r.Book).Include(r => r.Customer);
     }
 
+    // Ratings carry names, so only an admin sees other people's.
+    private IQueryable<Rating> Visible(IQueryable<Rating> query)
+    {
+        if (_accountContext.Role == "Admin") return query;
+
+        var accountId = _accountContext.AccountId;
+        return query.Where(r => r.CustomerId == accountId);
+    }
+
+    public override async Task<RatingResponse> GetById(int id)
+    {
+        var entity = await Visible(AddInclude(_context.Ratings)).FirstOrDefaultAsync(r => r.Id == id)
+            ?? throw new KeyNotFoundException("Rating not found.");
+
+        return MapToDto(entity);
+    }
+
     protected override IQueryable<Rating> ApplyFilter(IQueryable<Rating> query, RatingSearchObject? search)
     {
+        query = Visible(query);
         if (search == null) return query;
         if (search.BookId.HasValue)
             query = query.Where(r => r.BookId == search.BookId.Value);
@@ -42,11 +60,9 @@ public class RatingService
     }
     public override async Task<RatingResponse> Update(int id, RatingUpdate req)
     {
-        var entity = await _context.Ratings.Include(r => r.Customer).FirstOrDefaultAsync(r => r.Id == id)
+        var entity = await _context.Ratings.Include(r => r.Customer)
+            .FirstOrDefaultAsync(r => r.Id == id && r.CustomerId == _accountContext.AccountId)
             ?? throw new KeyNotFoundException("Rating not found.");
-
-        if (entity.CustomerId != _accountContext.AccountId)
-            throw new UnauthorizedAccessException("You can only change your own rating.");
 
         MapToEntity(req, entity);
         await _context.SaveChangesAsync();
@@ -56,11 +72,8 @@ public class RatingService
     public override async Task<bool> Delete(int id)
     {
         var entity = await _context.Ratings.FindAsync(id);
-        if (entity == null)
+        if (entity == null || entity.CustomerId != _accountContext.AccountId)
             return false;
-
-        if (entity.CustomerId != _accountContext.AccountId)
-            throw new UnauthorizedAccessException("You can only delete your own rating.");
 
         _context.Ratings.Remove(entity);
         await _context.SaveChangesAsync();
@@ -95,18 +108,6 @@ public class RatingService
     protected override void MapToEntity(RatingUpdate req, Rating entity)
     {
         entity.Score = req.Score;
-    }
-
-    public async Task<List<RatingResponse>> GetByBookAsync(int bookId)
-    {
-        var items = await _context.Ratings
-            .Include(r => r.Customer)
-            .Include(r => r.Book)
-            .Where(r => r.BookId == bookId)
-            .OrderByDescending(r => r.CreatedAt)
-            .ToListAsync();
-
-        return items.Select(MapToDto).ToList();
     }
 
     public async Task<List<RatingResponse>> GetByCustomerAsync(int customerId)

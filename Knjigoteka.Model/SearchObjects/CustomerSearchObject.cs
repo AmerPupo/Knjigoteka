@@ -9,5 +9,6 @@ namespace Knjigoteka.Model.SearchObjects
     public class CustomerSearchObject : BaseSearchObject
     {
         public string? FTS { get; set; }
+        public string? Email { get; set; }
     }
 }

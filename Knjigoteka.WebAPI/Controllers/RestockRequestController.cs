@@ -1,4 +1,5 @@
-﻿using Knjigoteka.Model.Requests;
+﻿using Knjigoteka.Model.Helpers;
+using Knjigoteka.Model.Requests;
 using Knjigoteka.Model.Responses;
 using Knjigoteka.Model.SearchObjects;
 using Knjigoteka.Services.Interfaces;
@@ -21,6 +22,25 @@ namespace Knjigoteka.WebAPI.Controllers
         {
             _service = service;
         }
+        [Authorize(Roles = "Admin")]
+        [HttpGet]
+        public override Task<PagedResult<RestockRequestResponse>> Get([FromQuery] RestockRequestSearchObject? search = null)
+            => base.Get(search);
+
+        [Authorize(Roles = "Admin")]
+        [HttpGet("{id}")]
+        public override Task<RestockRequestResponse> GetById(int id) => base.GetById(id);
+
+        [Authorize(Roles = "Employee")]
+        [HttpPost]
+        public override Task<RestockRequestResponse> Insert([FromBody] RestockRequestCreate insert)
+            => base.Insert(insert);
+
+        // A request is cancelled and sent again, never edited.
+        [NonAction]
+        public override Task<RestockRequestResponse> Update(int id, RestockRequestUpdate update)
+            => base.Update(id, update);
+
         [Authorize(Roles = "Admin")]
         [HttpPost("{id:int}/approve")]
         public async Task<IActionResult> Approve(int id)

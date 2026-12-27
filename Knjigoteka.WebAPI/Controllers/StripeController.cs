@@ -19,7 +19,7 @@ namespace Knjigoteka.WebAPI.Controllers
             _stripeService = stripeService;
         }
 
-        [Authorize(Roles = "Customer")]
+        [Authorize]
         [HttpPost("create-payment-intent")]
         public async Task<IActionResult> CreatePaymentIntent([FromBody] CreatePaymentIntentRequest request)
         {
@@ -52,7 +52,7 @@ namespace Knjigoteka.WebAPI.Controllers
             public long Amount { get; set; } // Amount in cents
         }
 
-        [Authorize(Roles = "Customer")]
+        [Authorize]
         [HttpPost("create-checkout-session")]
         public ActionResult CreateCheckoutSession([FromBody] CreateCheckoutSessionRequest request)
         {

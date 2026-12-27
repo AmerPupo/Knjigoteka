@@ -11,7 +11,6 @@ namespace Knjigoteka.Services.Interfaces
 {
     public interface IRatingService : ICRUDService<RatingResponse, RatingSearchObject, RatingInsert, RatingUpdate>
     {
-        Task<List<RatingResponse>> GetByBookAsync(int bookId);
         Task<List<RatingResponse>> GetByCustomerAsync(int customerId);
     }
 

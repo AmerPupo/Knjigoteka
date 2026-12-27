@@ -58,5 +58,6 @@ public class LoansController : ControllerBase
     public async Task<List<LoanResponse>> All() => await _service.GetAllAsync();
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Employee")]
-    public async Task<bool> Delete(int id) => await _service.DeleteAsync(id);
+    public async Task<IActionResult> Delete(int id) =>
+        await _service.DeleteAsync(id) ? Ok(true) : NotFound();
 }

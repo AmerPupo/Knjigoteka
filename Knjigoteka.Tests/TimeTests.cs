@@ -11,11 +11,10 @@ public class TimeTests(ApiFixture api)
     public async Task A_sale_is_saved_with_the_current_UTC_time()
     {
         var employee = await api.Employee();
-        var me = await employee.GetFromJsonAsync<JsonElement>("/api/Account/me");
         var bookId = await FirstBookId(employee);
 
         await AssertSavedNow("saleDate", () => employee.PostAsJsonAsync("/api/Sale",
-            new { employeeId = me.GetProperty("id").GetInt32(), items = new[] { new { bookId, quantity = 1 } } }));
+            new { items = new[] { new { bookId, quantity = 1 } } }));
     }
 
     [Fact]

@@ -9,10 +9,12 @@ using Microsoft.EntityFrameworkCore;
 public class SaleService : ISaleService
 {
     private readonly DatabaseContext _db;
+    private readonly IAccountContext _accountContext;
 
-    public SaleService(DatabaseContext db)
+    public SaleService(DatabaseContext db, IAccountContext accountContext)
     {
         _db = db;
+        _accountContext = accountContext;
     }
 
     public async Task<SaleResponse> InsertAsync(SaleInsert request)
@@ -22,7 +24,7 @@ public class SaleService : ISaleService
 
         var employee = await _db.Employees
             .Include(e => e.Account)
-            .FirstOrDefaultAsync(e => e.AccountId == request.EmployeeId)
+            .FirstOrDefaultAsync(e => e.Id == _accountContext.EmployeeId)
             ?? throw new Exception("Employee not found.");
 
         var branchId = employee.BranchId;
@@ -84,6 +86,8 @@ public class SaleService : ISaleService
             .Include(s => s.Items).ThenInclude(i => i.Book)
             .AsQueryable();
 
+        if (_accountContext.Role == "Employee")
+            branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
         if (branchId.HasValue)
             q = q.Where(s => s.Employee.BranchId == branchId.Value);
         if (dateFrom.HasValue)

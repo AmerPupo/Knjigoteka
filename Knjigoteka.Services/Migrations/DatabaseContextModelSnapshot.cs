@@ -43,6 +43,9 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<bool>("IsBlocked")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsDeactivated")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -53,6 +56,9 @@ namespace Knjigoteka.Services.Migrations
                         .HasColumnType("text");
 
                     b.Property<int>("RoleId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TokenVersion")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
