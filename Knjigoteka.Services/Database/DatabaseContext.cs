@@ -79,7 +79,38 @@ namespace Knjigoteka.Services.Database
                 r.UserId,
                 r.Status
             });
+            IgnoreCapitals(modelBuilder);
             base.OnModelCreating(modelBuilder);
+        }
+
+        // Postgres compares text case-sensitively. These columns are searched or logged in with, so they use citext.
+        private static void IgnoreCapitals(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasPostgresExtension("citext");
+
+            (Type Entity, string Column)[] columns =
+            [
+                (typeof(User), nameof(User.Email)),
+                (typeof(User), nameof(User.FirstName)),
+                (typeof(User), nameof(User.LastName)),
+                (typeof(Book), nameof(Book.Title)),
+                (typeof(Book), nameof(Book.Author)),
+                (typeof(Branch), nameof(Branch.Name)),
+                (typeof(Branch), nameof(Branch.Address)),
+                (typeof(City), nameof(City.Name)),
+                (typeof(Genre), nameof(Genre.Name)),
+                (typeof(Language), nameof(Language.Name)),
+            ];
+
+            foreach (var (entity, column) in columns)
+            {
+                var property = modelBuilder.Entity(entity).Property(column).HasColumnType("citext").Metadata;
+
+                // citext has no length limit of its own, so a check keeps the one from [MaxLength].
+                if (property.GetMaxLength() is int max)
+                    modelBuilder.Entity(entity).ToTable(table => table.HasCheckConstraint(
+                        $"CK_{entity.Name}_{column}_Length", $"char_length(\"{column}\") <= {max}"));
+            }
         }
     }
 }

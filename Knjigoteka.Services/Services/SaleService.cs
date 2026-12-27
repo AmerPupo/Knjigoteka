@@ -3,6 +3,7 @@ using Knjigoteka.Model.Requests;
 using Knjigoteka.Model.Responses;
 using Knjigoteka.Services.Database;
 using Knjigoteka.Services.Interfaces;
+using Knjigoteka.Services.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 public class SaleService : ISaleService
@@ -29,7 +30,7 @@ public class SaleService : ISaleService
         var sale = new Sale
         {
             EmployeeId = employee.Id,
-            SaleDate = DateTime.Now,
+            SaleDate = DateTime.UtcNow,
             TotalAmount = 0
         };
         await _db.SaveChangesAsync();
@@ -86,9 +87,9 @@ public class SaleService : ISaleService
         if (branchId.HasValue)
             q = q.Where(s => s.Employee.BranchId == branchId.Value);
         if (dateFrom.HasValue)
-            q = q.Where(s => s.SaleDate >= dateFrom.Value);
+            q = q.Where(s => s.SaleDate >= dateFrom.Value.AsUtc());
         if (dateTo.HasValue)
-            q = q.Where(s => s.SaleDate <= dateTo.Value);
+            q = q.Where(s => s.SaleDate <= dateTo.Value.AsUtc());
 
         var sales = await q.OrderByDescending(s => s.SaleDate).ToListAsync();
         return sales.Select(MapToDto).ToList();

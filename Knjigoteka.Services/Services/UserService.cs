@@ -46,7 +46,7 @@ public class UserService : IUserService
             );
         }
 
-        var users = await query.ToListAsync();
+        var users = await query.OrderBy(u => u.Id).ToListAsync();
         return users.Select(u => new UserResponse
         {
             Id = u.Id,
@@ -84,7 +84,7 @@ public class UserService : IUserService
     {
         var user = await _context.Users
             .Include(u => u.Role)
-            .FirstOrDefaultAsync(u => u.Email == dto.Email);
+            .FirstOrDefaultAsync(u => u.Email == dto.Email.Trim()); // SQL Server ignored trailing spaces; Postgres does not
 
         if (user == null)
             throw new UnauthorizedAccessException("Invalid credentials.");

@@ -12,7 +12,7 @@ namespace Knjigoteka.Model.Entities
         [Required]
         public int UserId { get; set; }
         [Required]
-        public DateTime OrderDate { get; set; } = DateTime.Now;
+        public DateTime OrderDate { get; set; } = DateTime.UtcNow;
         [Precision(18, 2)]
         public decimal TotalAmount { get; set; }
         [Required]

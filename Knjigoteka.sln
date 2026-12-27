@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Knjigoteka.Model", "Knjigot
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReservationEmailConsumer", "ReservationEmailConsumer\ReservationEmailConsumer.csproj", "{FF2342CA-872B-49F3-94C8-252A59CAE011}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Knjigoteka.Tests", "Knjigoteka.Tests\Knjigoteka.Tests.csproj", "{EDFC1014-7892-4589-9FA8-09DF8A795995}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -33,6 +35,10 @@ Global
 		{FF2342CA-872B-49F3-94C8-252A59CAE011}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{FF2342CA-872B-49F3-94C8-252A59CAE011}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{FF2342CA-872B-49F3-94C8-252A59CAE011}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EDFC1014-7892-4589-9FA8-09DF8A795995}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EDFC1014-7892-4589-9FA8-09DF8A795995}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EDFC1014-7892-4589-9FA8-09DF8A795995}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EDFC1014-7892-4589-9FA8-09DF8A795995}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

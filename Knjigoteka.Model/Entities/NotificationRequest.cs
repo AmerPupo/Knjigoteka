@@ -14,7 +14,7 @@ namespace Knjigoteka.Model.Entities
         [Required]
         public int BranchId { get; set; }
         [Required]
-        public DateTime RequestedAt { get; set; } = DateTime.Now;
+        public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
 
         [ForeignKey(nameof(UserId))]
         public User User { get; set; } = null!;

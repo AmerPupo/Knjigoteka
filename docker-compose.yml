@@ -1,19 +1,22 @@
 services:
-  knjigoteka-sql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+  knjigoteka-db:
+    image: postgres:17 # not -alpine: it sorts Č, Š and Ž after Z
     restart: unless-stopped
     environment:
-      - ACCEPT_EULA=Y
-      - SA_PASSWORD=${SQL_SA_PASSWORD}
-      - MSSQL_PID=Developer
+      - POSTGRES_USER=knjigoteka
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=knjigoteka
     ports:
-      - "1401:1433"
-    expose:
-      - 1433
+      - "5432:5432"
     networks:
       - knjigoteka-network
     volumes:
-      - knjigoteka-sql-data:/var/opt/mssql
+      - knjigoteka-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U knjigoteka -d knjigoteka"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
   
   rabbitmq:
     image: rabbitmq:3-management
@@ -40,9 +43,9 @@ services:
       context: .
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
-      - ConnectionStrings:DefaultConnection=Server=knjigoteka-sql,1433;Database=knjigoteka;User ID=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True
+      - ConnectionStrings:DefaultConnection=Host=knjigoteka-db;Database=knjigoteka;Username=knjigoteka;Password=${POSTGRES_PASSWORD}
       - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_USER=${RABBITMQ_USERNAME}
+      - RABBITMQ_USERNAME=${RABBITMQ_USERNAME}
       - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
 
       - Jwt__Key=${Jwt__Key}
@@ -57,8 +60,10 @@ services:
     networks:
       - knjigoteka-network
     depends_on:
-      - knjigoteka-sql
-      - rabbitmq
+      knjigoteka-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     restart: unless-stopped
    
   
@@ -68,7 +73,7 @@ services:
       dockerfile: ReservationEmailConsumer/Dockerfile
     environment:
       - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_USER=${RABBITMQ_USERNAME}
+      - RABBITMQ_USERNAME=${RABBITMQ_USERNAME}
       - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
       - RABBITMQ_QUEUE=${RABBITMQ_QUEUE}
       - SMTP_USERNAME=${SMTP_USERNAME}
@@ -78,7 +83,8 @@ services:
     networks:
       - knjigoteka-network
     depends_on:
-      - rabbitmq
+      rabbitmq:
+        condition: service_healthy
     restart: unless-stopped
 
 networks:
@@ -86,7 +92,7 @@ networks:
     driver: bridge
 
 volumes:
-  knjigoteka-sql-data:
+  knjigoteka-db-data:
     driver: local
   rabbitmq-data:
     driver: local

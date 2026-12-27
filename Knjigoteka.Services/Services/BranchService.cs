@@ -4,6 +4,7 @@ using Knjigoteka.Model.Responses;
 using Knjigoteka.Model.SearchObjects;
 using Knjigoteka.Services.Database;
 using Knjigoteka.Services.Interfaces;
+using Knjigoteka.Services.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Knjigoteka.Services.Services
@@ -55,8 +56,8 @@ namespace Knjigoteka.Services.Services
             var branch = await _context.Branches.FindAsync(req.BranchId)
                 ?? throw new Exception("Branch not found!");
 
-            var from = req.From ?? DateTime.MinValue;
-            var to = req.To ?? DateTime.MaxValue;
+            var from = (req.From ?? DateTime.MinValue).AsUtc();
+            var to = (req.To ?? DateTime.MaxValue).AsUtc();
 
             var sold = await _context.Sales
                 .Include(s => s.Items)

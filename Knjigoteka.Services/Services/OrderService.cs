@@ -35,7 +35,8 @@ namespace Knjigoteka.Services.Services
             if (cart.Any(ci => ci.Quantity <= 0))
                 throw new InvalidOperationException("Invalid quantity in cart.");
 
-            await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            // Stops two orders changing the same stock. Serializable would also refuse orders for different books on Postgres.
+            await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
             try
             {
                 foreach (var ci in cart)

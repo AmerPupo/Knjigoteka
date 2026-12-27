@@ -88,7 +88,7 @@ public class ReviewService
             BookId = req.BookId,
             UserId = _user.UserId,
             Rating = req.Rating,
-            CreatedAt = DateTime.Now
+            CreatedAt = DateTime.UtcNow
         };
     }
 

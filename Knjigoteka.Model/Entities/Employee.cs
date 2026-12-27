@@ -12,7 +12,7 @@ namespace Knjigoteka.Model.Entities
         [Required]
         public int BranchId { get; set; }
         [Required]
-        public DateTime EmploymentDate { get; set; } = DateTime.Now;
+        public DateTime EmploymentDate { get; set; } = DateTime.UtcNow;
         [Required]
         public bool IsActive { get; set; }
         [ForeignKey(nameof(UserId))]
