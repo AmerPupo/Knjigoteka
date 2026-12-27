@@ -55,7 +55,7 @@ namespace Knjigoteka.Services.Services
                 query = query.Where(r => r.BranchId == search.BranchId.Value);
 
             if (!string.IsNullOrWhiteSpace(search.Status))
-                query = query.Where(r => r.Status.ToString() == search.Status);
+                query = query.Where(r => r.Status.ToString().ToLower() == search.Status.ToLower());
 
             if (search.ActiveOnly)
                 query = query.Where(r =>
@@ -63,7 +63,8 @@ namespace Knjigoteka.Services.Services
 
             query = query
        .OrderBy(r => r.Status == ReservationStatus.Pending ? 0 : 1)
-       .ThenByDescending(r => r.ReservedAt);
+       .ThenByDescending(r => r.ReservedAt)
+       .ThenBy(r => r.Id);
             return query;
         }
 
@@ -89,7 +90,7 @@ namespace Knjigoteka.Services.Services
             {
                 BookId = request.BookId,
                 BranchId = request.BranchId,
-                ReservedAt = DateTime.Now,
+                ReservedAt = DateTime.UtcNow,
                 Status = ReservationStatus.Pending,
                 UserId = userId
             };
@@ -171,7 +172,7 @@ namespace Knjigoteka.Services.Services
             {
                 BookId = request.BookId,
                 BranchId = request.BranchId,
-                ReservedAt = DateTime.Now,
+                ReservedAt = DateTime.UtcNow,
                 Status = ReservationStatus.Pending,
                 UserId = _userContext.UserId
             };

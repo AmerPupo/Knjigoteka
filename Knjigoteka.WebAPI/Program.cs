@@ -7,7 +7,6 @@ using Knjigoteka.Services.Services;
 using Knjigoteka.Services.Utilities;
 using Knjigoteka.WebAPI.Controllers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -27,7 +26,7 @@ var candidates = new[]
 var envFile = candidates.FirstOrDefault(System.IO.File.Exists);
 if (envFile != null)
 {
-    DotNetEnv.Env.Load(envFile); // učita u process env
+    DotNetEnv.Env.NoClobber().Load(envFile); // real environment variables win over the file
 }
 
 
@@ -39,7 +38,7 @@ builder.Configuration
 builder.Services.AddControllers();
 
 builder.Services.AddDbContext<DatabaseContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddScoped<IBookService,BookService>();
 builder.Services.AddScoped<IGenreService, GenreService>();
@@ -155,15 +154,7 @@ try
     var env = scope.ServiceProvider.GetRequiredService<IWebHostEnvironment>();
 
     Console.WriteLine("Applying EF Core migrations (if any)...");
-    try
-    {
-        await context.Database.MigrateAsync();
-    }
-    catch (SqlException ex) when (ex.Number == 1801) // Database already exists
-    {
-        // Ignorišemo – DB već postoji
-        Console.WriteLine("Database already exists. Continuing without creating.");
-    }
+    await context.Database.MigrateAsync();
 
     // Idempotentni seed
     if (!await context.Users.AnyAsync())

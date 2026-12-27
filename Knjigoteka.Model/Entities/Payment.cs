@@ -22,7 +22,7 @@ namespace Knjigoteka.Model.Entities
         [Required]
         [Precision(18, 2)]
         public decimal Amount { get; set; }
-        public DateTime? PaidAt { get; set; } = DateTime.Now;
+        public DateTime? PaidAt { get; set; } = DateTime.UtcNow;
         public string Status { get; set; } = "Pending"; // Optional: Paid, Failed
     }
 }

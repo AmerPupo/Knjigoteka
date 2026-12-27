@@ -1,5 +1,4 @@
-﻿using Microsoft.Identity.Client;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Knjigoteka.Model.Entities
@@ -16,9 +15,9 @@ namespace Knjigoteka.Model.Entities
         public int BranchId { get; set; }
         public int? ReservationId { get; set; }
         [Required]
-        public DateTime BorrowedAt { get; set; } = DateTime.Now;
+        public DateTime BorrowedAt { get; set; } = DateTime.UtcNow;
         [Required]
-        public DateTime DueDate { get; set; } = DateTime.Now.AddDays(30);
+        public DateTime DueDate { get; set; } = DateTime.UtcNow.AddDays(30);
         public DateTime? ReturnedAt { get; set; }
         public bool IsLate => ReturnedAt.HasValue && ReturnedAt.Value > DueDate;
         [ForeignKey(nameof(BookId))]

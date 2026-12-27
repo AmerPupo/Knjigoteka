@@ -15,7 +15,7 @@ namespace Knjigoteka.Model.Entities
         [Required]
         public int EmployeeId { get; set; }
         [Required]
-        public DateTime RequestDate { get; set; } = DateTime.Now;
+        public DateTime RequestDate { get; set; } = DateTime.UtcNow;
 
         [Required]
         [Range(1, int.MaxValue, ErrorMessage = "Quantity must be greater than 0.")]

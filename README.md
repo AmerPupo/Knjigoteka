@@ -1,52 +1,68 @@
 # Knjigoteka
 
-Informacioni sistem za knjižare i biblioteke: kupovina, rezervacija i posudba knjiga te recenzije.
-Sastoji se od desktop i mobilne aplikacije (Flutter) i backenda (ASP.NET Core, EF Core, SQL Server, RabbitMQ, Stripe).
+A chain of branches that sells books and lends them. Customers use a mobile app and staff use a Windows app.
 
-## Pokretanje
+The backend is ASP.NET Core on .NET 10 with EF Core, Postgres, RabbitMQ and Stripe (test mode). The apps are written in Flutter.
 
-### Konfiguracija
+The project is being rebuilt piece by piece (see the [spec](https://github.com/AmerPupo/Knjigoteka/issues/1)). The two apps in `Knjigoteka.UI` are the old ones. They are not tested against this backend and will be replaced.
 
-Kopirati svaki `.env.example` u `.env` u istom folderu i popuniti prazne vrijednosti:
+## Start the backend
 
-- `.env.example` (root)
-- `ReservationEmailConsumer/.env.example`
-- `Knjigoteka.UI/knjigoteka_mobile/.env.example`
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
-`Jwt__Key` mora imati najmanje 32 znaka.
+1. Copy `.env.example` to `.env` and fill in the empty values.
+   - `POSTGRES_PASSWORD`, `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD`: choose any. Use letters and numbers.
+   - `Jwt__Key`: any text of at least 32 characters.
+   - `SMTP_USERNAME` and `SMTP_PASSWORD`: only needed for emails to be sent.
+   - `Stripe__SecretKey` and `Stripe__PublishableKey`: only needed for card payments.
+2. Run:
 
-### Backend
+   ```bash
+   docker compose up --build
+   ```
+
+3. The API is at http://localhost:7031, and http://localhost:7031/swagger lists everything it can do.
+
+The first start creates the database and fills it with sample data.
+
+To start again from an empty database, run `docker compose down -v` and then step 2. This deletes everything you have added.
+
+## Run the tests
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Docker must be running.
 
 ```bash
-docker compose up --build
+dotnet test
 ```
 
-API je dostupan na portu 7031.
+The tests start their own temporary Postgres and remove it afterwards. They don't touch your data and don't need `.env`. GitHub runs them on every pull request.
 
-### Aplikacije
+## Apps
 
-U folderu `Knjigoteka.UI/knjigoteka_desktop`:
+To run the old apps you need Flutter. Copy `Knjigoteka.UI/knjigoteka_mobile/.env.example` to `.env` in the same folder and fill it in.
+
+In `Knjigoteka.UI/knjigoteka_desktop`:
 
 ```bash
 flutter run -d windows
 ```
 
-U folderu `Knjigoteka.UI/knjigoteka_mobile` (uz pokrenut Android emulator):
+In `Knjigoteka.UI/knjigoteka_mobile`, with an Android emulator running:
 
 ```bash
 flutter run
 ```
 
-## Testni nalozi
+## Test accounts
 
-| Uloga | Email | Lozinka | Aplikacija |
+| Role | Email | Password | App |
 |---|---|---|---|
-| Administrator | admin@knjigoteka.local | Admin123! | desktop |
-| Radnik | radnik@knjigoteka.local | Radnik123! | desktop |
-| Korisnik | ana@knjigoteka.local | Ana123! | mobilna |
+| Admin | admin@knjigoteka.local | Admin123! | desktop |
+| Employee | radnik@knjigoteka.local | Radnik123! | desktop |
+| Customer | ana@knjigoteka.local | Ana123! | mobile |
 
-## Stripe testna kartica
+## Stripe test card
 
-`4242 4242 4242 4242`, bilo koji budući datum i CVC.
+`4242 4242 4242 4242`, with any future date and CVC.
 
-Projekat iz predmeta Razvoj softvera II, Fakultet informacijskih tehnologija Mostar.
+Started as a course project for Software Development II at the Faculty of Information Technologies, Mostar.

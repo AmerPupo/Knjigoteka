@@ -13,7 +13,7 @@ namespace Knjigoteka.Model.Entities
         [MaxLength(50)]
         public string Reason { get; set; } = null!; // e.g. "Late return", "Unclaimed reservation"
         [Required]
-        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         [ForeignKey(nameof(UserId))]
         public User User { get; set; } = null!;

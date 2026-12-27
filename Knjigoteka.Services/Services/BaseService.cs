@@ -20,7 +20,8 @@ namespace Knjigoteka.Services.Services
 
         public virtual async Task<PagedResult<T>> Get(TSearch? search = null)
         {
-            var query = _context.Set<TEntity>().AsQueryable();
+            // Postgres promises no order of its own, and pages need one. A filter's own OrderBy replaces this.
+            var query = _context.Set<TEntity>().OrderBy(e => EF.Property<int>(e, "Id")).AsQueryable();
             query = ApplyFilter(query, search);
             query = AddInclude(query);
 

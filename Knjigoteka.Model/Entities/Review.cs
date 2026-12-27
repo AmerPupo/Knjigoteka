@@ -16,7 +16,7 @@ namespace Knjigoteka.Model.Entities
         public int Rating { get; set; } // 1–5
 
         [Required]
-        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         [ForeignKey(nameof(BookId))]
         public Book Book { get; set; } = null!;

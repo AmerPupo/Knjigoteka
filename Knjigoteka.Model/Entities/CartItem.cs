@@ -14,7 +14,7 @@ namespace Knjigoteka.Model.Entities
         [Required]
         [Range(0, int.MaxValue, ErrorMessage ="Quantity must be greater than 0")]
         public int Quantity { get; set; }
-        public DateTime AddedAt { get; set; } = DateTime.Now;
+        public DateTime AddedAt { get; set; } = DateTime.UtcNow;
 
         [ForeignKey(nameof(UserId))]
         public User User { get; set; } = null!;

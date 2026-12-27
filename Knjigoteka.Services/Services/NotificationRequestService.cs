@@ -43,7 +43,7 @@ namespace Knjigoteka.Services.Services
                 UserId = _user.UserId,
                 BookId = dto.BookId,
                 BranchId = dto.BranchId,
-                RequestedAt = DateTime.Now
+                RequestedAt = DateTime.UtcNow
             };
             _context.NotificationRequests.Add(req);
             await _context.SaveChangesAsync();

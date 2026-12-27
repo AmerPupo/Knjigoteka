@@ -5,6 +5,7 @@ using Knjigoteka.Model.SearchObjects;
 using Knjigoteka.Services.Database;
 using Knjigoteka.Services.Interfaces;
 using Knjigoteka.Services.Services;
+using Knjigoteka.Services.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 public class EmployeeService
@@ -24,16 +25,16 @@ public class EmployeeService
         if (!string.IsNullOrWhiteSpace(search.NameFTS))
         {
             query = query.Where(e =>
-                (e.User.FirstName + " " + e.User.LastName).Contains(search.NameFTS));
+                (e.User.FirstName + " " + e.User.LastName).ToLower().Contains(search.NameFTS.ToLower()));
         }
         if (search.BranchId.HasValue)
             query = query.Where(e => e.BranchId == search.BranchId.Value);
 
         if (search.HiredAfter.HasValue)
-            query = query.Where(e => e.EmploymentDate >= search.HiredAfter.Value);
+            query = query.Where(e => e.EmploymentDate >= search.HiredAfter.Value.AsUtc());
 
         if (search.HiredBefore.HasValue)
-            query = query.Where(e => e.EmploymentDate <= search.HiredBefore.Value);
+            query = query.Where(e => e.EmploymentDate <= search.HiredBefore.Value.AsUtc());
 
         return query;
     }
@@ -107,7 +108,7 @@ public class EmployeeService
         {
             UserId = req.UserId,
             BranchId = req.BranchId,
-            EmploymentDate = DateTime.Now,
+            EmploymentDate = DateTime.UtcNow,
             IsActive = true
         };
 

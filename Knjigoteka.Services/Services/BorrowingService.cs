@@ -44,7 +44,7 @@ public class BorrowingService : IBorrowingService
                 throw new InvalidOperationException("Invalid reservation for this borrowing.");
             }
             reservation.Status = ReservationStatus.Claimed;
-            reservation.ClaimedAt = DateTime.Now;
+            reservation.ClaimedAt = DateTime.UtcNow;
         }
         else
         {
@@ -59,8 +59,8 @@ public class BorrowingService : IBorrowingService
             UserId = req.UserId,
             BranchId = branchId,
             ReservationId = req.ReservationId,
-            BorrowedAt = DateTime.Now,
-            DueDate = DateTime.Now.AddDays(30)
+            BorrowedAt = DateTime.UtcNow,
+            DueDate = DateTime.UtcNow.AddDays(30)
         };
 
         _context.Borrowings.Add(borrowing);
@@ -90,7 +90,7 @@ public class BorrowingService : IBorrowingService
         if(borrowing.BranchId != branchId) throw new UnauthorizedAccessException("You are not employed at this branch.");
         if (borrowing.ReturnedAt != null) throw new InvalidOperationException("Book already returned.");
 
-        borrowing.ReturnedAt = DateTime.Now;
+        borrowing.ReturnedAt = DateTime.UtcNow;
 
         var bookBranch = await _context.BookBranches
             .FirstOrDefaultAsync(bb => bb.BranchId == borrowing.BranchId && bb.BookId == borrowing.BookId);

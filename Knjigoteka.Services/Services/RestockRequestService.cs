@@ -40,7 +40,7 @@ namespace Knjigoteka.Services.Services
 
         protected override IQueryable<RestockRequest> ApplyFilter(IQueryable<RestockRequest> query, RestockRequestSearchObject? search)
         {
-            query = query.OrderBy(o => o.Status);
+            query = query.OrderBy(o => o.Status).ThenBy(o => o.Id);
 
             if (search == null) return query;
             if (search.BookId.HasValue)
@@ -64,7 +64,7 @@ namespace Knjigoteka.Services.Services
             if (bookId.HasValue)
                 query = query.Where(r => r.BookId == bookId.Value);
 
-            var list = await query.ToListAsync();
+            var list = await query.OrderBy(r => r.Id).ToListAsync();
             return list.Select(MapToDto).ToList();
         }
         protected override RestockRequestResponse MapToDto(RestockRequest e)
@@ -96,7 +96,7 @@ namespace Knjigoteka.Services.Services
                 BookId = req.BookId,
                 BranchId = branchId,
                 EmployeeId = employeeId,
-                RequestDate = DateTime.Now,
+                RequestDate = DateTime.UtcNow,
                 QuantityRequested = req.QuantityRequested,
                 Status = RestockRequestStatus.Pending
             };
