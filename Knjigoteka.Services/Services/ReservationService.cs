@@ -41,8 +41,27 @@ namespace Knjigoteka.Services.Services
                 .Include(r => r.Customer);
         }
 
+        // Everyone sees their own, an employee also their branch's, an admin all.
+        private IQueryable<Reservation> Visible(IQueryable<Reservation> query)
+        {
+            if (_accountContext.Role == "Admin") return query;
+
+            var accountId = _accountContext.AccountId;
+            var branchId = _accountContext.BranchId; // only employees have one
+            return query.Where(r => r.CustomerId == accountId || r.BranchId == branchId);
+        }
+
+        public override async Task<ReservationResponse> GetById(int id)
+        {
+            var entity = await Visible(AddInclude(_context.Reservations)).FirstOrDefaultAsync(r => r.Id == id)
+                ?? throw new KeyNotFoundException("Reservation not found.");
+
+            return MapToDto(entity);
+        }
+
         protected override IQueryable<Reservation> ApplyFilter(IQueryable<Reservation> query, ReservationSearchObject? search)
         {
+            query = Visible(query);
             if (search == null) return query;
 
             if (search.CustomerId.HasValue)

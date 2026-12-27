@@ -27,17 +27,21 @@ namespace Knjigoteka.WebAPI.Controllers
             _accountContext = accountContext;
         }
 
+        // A reservation is cancelled, never edited or deleted.
+        [NonAction]
+        public override Task<ReservationResponse> Update(int id, ReservationRequest update)
+            => base.Update(id, update);
+
+        [NonAction]
+        public override Task<IActionResult> Delete(int id) => base.Delete(id);
+
         [HttpDelete("{id:int}/cancel")]
         [Authorize] 
         public async Task<IActionResult> Cancel(int id)
         {
-            var dto = await _reservationService.GetById(id);
-            if (dto == null) return NotFound();
+            var dto = await _reservationService.GetById(id); // 404 unless the caller may see it
 
             var isOwner = dto.CustomerId == _accountContext.AccountId;
-            var isEmployeeOrAdmin = _accountContext.Role == "Admin" || _accountContext.Role == "Employee";
-
-            if (!isOwner && !isEmployeeOrAdmin) return Forbid();
 
             if (isOwner && !string.Equals(dto.Status, ReservationStatus.Pending.ToString(), StringComparison.OrdinalIgnoreCase))
                 return BadRequest("You can only cancel reservations that are Pending.");
@@ -51,7 +55,7 @@ namespace Knjigoteka.WebAPI.Controllers
 
 
         [HttpPost("expire")]
-        [Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> ExpirePending()
         {
             try

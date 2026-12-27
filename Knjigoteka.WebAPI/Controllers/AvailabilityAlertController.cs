@@ -31,7 +31,7 @@
         [HttpGet("mine")]
         public Task<List<AvailabilityAlertResponse>> MyAlerts() => _service.GetMyAlertsAsync();
 
-        [Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin")]
         [HttpGet]
         public Task<List<AvailabilityAlertResponse>> All() => _service.GetAllAsync();
 

@@ -42,6 +42,7 @@ namespace Knjigoteka.WebAPI.Controllers
         }
 
         [HttpPost("{id:int}/photo")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UploadPhoto(int id, IFormFile file, [FromServices] DatabaseContext db)
         {
             var book = await db.Books.FindAsync(id);
@@ -56,6 +57,20 @@ namespace Knjigoteka.WebAPI.Controllers
             await db.SaveChangesAsync();
             return Ok();
         }
+        [Authorize(Roles = "Admin")]
+        [HttpPost]
+        public override Task<BookResponse> Insert([FromBody] BookInsert insert)
+            => base.Insert(insert);
+
+        [Authorize(Roles = "Admin")]
+        [HttpPut("{id}")]
+        public override Task<BookResponse> Update(int id, [FromBody] BookUpdate update)
+            => base.Update(id, update);
+
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("{id}")]
+        public override Task<IActionResult> Delete(int id) => base.Delete(id);
+
         [Authorize]
         [HttpGet("{id}/recommend")]
         public async Task<List<BookResponse>> Recommend(int id, [FromQuery] int take = 3)

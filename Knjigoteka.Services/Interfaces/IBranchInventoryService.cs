@@ -11,6 +11,5 @@ namespace Knjigoteka.Services.Interfaces
         Task<PagedResult<BranchInventoryResponse>> GetAsync(BranchInventorySearchObject search);
         Task UpsertAsync(int branchId, BranchInventoryUpsert request);
         Task<List<BranchInventoryResponse>> GetAvailabilityByBookIdAsync(int bookId);
-        Task<bool> DeleteAsync(int branchId, int bookId);
     }
 }

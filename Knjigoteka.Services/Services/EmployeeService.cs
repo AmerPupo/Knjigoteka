@@ -44,6 +44,9 @@ public class EmployeeService
 
         var account = await _context.Accounts.FindAsync(request.AccountId)
             ?? throw new Exception("Account not found.");
+        // A login carries one branch, so an account is never an employee of two.
+        if (await _context.Employees.AnyAsync(e => e.AccountId == request.AccountId && e.IsActive))
+            throw new Exception("This account is already an employee.");
         account.RoleId = 2;
 
         await _context.Employees.AddAsync(employee);

@@ -7,6 +7,7 @@ using Knjigoteka.Services.Services;
 using Knjigoteka.Services.Utilities;
 using Knjigoteka.WebAPI.Controllers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -103,15 +104,18 @@ builder.Services
                 Console.WriteLine($"[Auth] Validation failed: {ctx.Exception.Message}");
                 return Task.CompletedTask;
             },
-            OnTokenValidated = ctx =>
+            OnTokenValidated = async ctx =>
             {
-                Console.WriteLine($"[Auth] Token validated for account: {ctx.Principal.Identity.Name}");
-                return Task.CompletedTask;
+                var db = ctx.HttpContext.RequestServices.GetRequiredService<DatabaseContext>();
+                if (!await LoginClaims.StillTrueAsync(db, ctx.Principal!))
+                    ctx.Fail("This login has ended.");
             }
         };
     });
 
-builder.Services.AddAuthorization();
+// Closed unless an endpoint says otherwise.
+builder.Services.AddAuthorization(options =>
+    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -180,6 +184,16 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+
+// A record that doesn't exist, or one the caller may not see, answers 404.
+app.Use(async (context, next) =>
+{
+    try { await next(); }
+    catch (KeyNotFoundException) when (!context.Response.HasStarted)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+    }
+});
 
 app.UseAuthentication();
 

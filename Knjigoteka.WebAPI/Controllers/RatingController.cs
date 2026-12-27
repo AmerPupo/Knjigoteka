@@ -25,11 +25,6 @@ public class RatingController : BaseCRUDController<RatingResponse, RatingSearchO
         _accountContext = accountContext;
     }
 
-    [HttpGet("book/{bookId:int}")]
-    [AllowAnonymous]
-    public async Task<List<RatingResponse>> GetByBook(int bookId)
-        => await _service.GetByBookAsync(bookId);
-
     [HttpGet("mine")]
     public async Task<List<RatingResponse>> GetMine()
         => await _service.GetByCustomerAsync(_accountContext.AccountId);

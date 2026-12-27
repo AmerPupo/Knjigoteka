@@ -22,6 +22,10 @@ namespace Knjigoteka.Model.Entities
         public int RoleId { get; set; }
         public bool IsBlocked { get; set; } = false;
 
+        // A new version ends every login made before it. A deactivated account has none at all.
+        public int TokenVersion { get; set; }
+        public bool IsDeactivated { get; set; }
+
         [ForeignKey(nameof(RoleId))]
         public Role Role { get; set; } = null!;
         public ICollection<Reservation> Reservations { get; set; } = new List<Reservation>();

@@ -13,6 +13,7 @@ public class AccountController : ControllerBase
 
     public AccountController(IAccountService auth) => _auth = auth;
 
+    [AllowAnonymous]
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest dto)
     {
@@ -20,6 +21,7 @@ public class AccountController : ControllerBase
         return Ok(new { message = "Registration successful." });
     }
 
+    [AllowAnonymous]
     [HttpPost("login")]
     public async Task<ActionResult<LoginResponse>> Login(LoginRequest dto)
     {
@@ -33,7 +35,7 @@ public class AccountController : ControllerBase
     }
     [Authorize(Roles = "Admin, Employee")]
     [HttpGet("~/api/Customers")]
-    public async Task<ActionResult<List<AccountResponse>>> GetCustomers(CustomerSearchObject? search)
+    public async Task<ActionResult<List<AccountResponse>>> GetCustomers([FromQuery] CustomerSearchObject search)
     {
         var customers = await _auth.GetCustomersAsync(search);
         return Ok(new { items = customers });

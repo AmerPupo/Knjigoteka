@@ -31,10 +31,22 @@ public class AccountService : IAccountService
     }
     public async Task<List<AccountResponse>> GetCustomersAsync(CustomerSearchObject? search)
     {
+        var isAdmin = _accountContext.Role == "Admin";
+        var email = search?.Email?.Trim();
+
+        // Employees don't browse: they find one walk-in customer by the exact address.
+        if (!isAdmin && string.IsNullOrEmpty(email))
+            return new();
+
         var query = _context.Accounts
-            .Where(a => !a.IsBlocked && a.Role.Name == "Customer")
+            .Where(a => !a.IsBlocked && !a.IsDeactivated)
             .Include(a => a.Role)
             .AsQueryable();
+
+        // Staff borrow and buy too, so an exact address finds any account. The list is customers only.
+        query = string.IsNullOrEmpty(email)
+            ? query.Where(a => a.Role.Name == "Customer")
+            : query.Where(a => a.Email == email);
 
         if (search != null && !string.IsNullOrWhiteSpace(search.FTS))
         {
@@ -51,8 +63,8 @@ public class AccountService : IAccountService
         {
             Id = a.Id,
             FullName = $"{a.FirstName} {a.LastName}",
-            Email = a.Email,
-            Role = a.Role.Name,
+            Email = isAdmin ? a.Email : null,
+            Role = isAdmin ? a.Role.Name : null,
         }).ToList();
     }
 
@@ -86,7 +98,7 @@ public class AccountService : IAccountService
             .Include(a => a.Role)
             .FirstOrDefaultAsync(a => a.Email == dto.Email.Trim()); // SQL Server ignored trailing spaces; Postgres does not
 
-        if (account == null)
+        if (account == null || account.IsDeactivated)
             throw new UnauthorizedAccessException("Invalid credentials.");
 
         var hasher = new PasswordHasher<Account>();
@@ -94,45 +106,11 @@ public class AccountService : IAccountService
         if (result == PasswordVerificationResult.Failed)
             throw new UnauthorizedAccessException("Invalid credentials.");
 
-        // Create claims
-        var claims = new List<Claim>
-    {
-      new Claim(ClaimTypes.NameIdentifier, account.Id.ToString()),
-      new Claim(JwtRegisteredClaimNames.Sub, account.Id.ToString()),
-      new Claim(ClaimTypes.Name, $"{account.FirstName} {account.LastName}"),
-      new Claim(ClaimTypes.Email, account.Email),
-      new Claim(ClaimTypes.Role, account.Role.Name),
-      new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-    };
-        if(account.RoleId == 2)
-        {
-            var employee = await _context.Employees.FirstOrDefaultAsync(e => e.AccountId == account.Id);
-            if (employee != null)
-            {
-                claims.Add(new Claim("branchId", employee.BranchId.ToString()));
-                claims.Add(new Claim("employeeId", employee.Id.ToString()));
-            }
-        }
-
-        // Get settings
-        var jwt = _config.GetSection("Jwt");
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var expires = DateTime.UtcNow.AddMinutes(double.Parse(jwt["ExpireMinutes"]!));
-
-        // Create token
-        var token = new JwtSecurityToken(
-          issuer: jwt["Issuer"],
-          audience: jwt["Audience"],
-          claims: claims,
-          expires: expires,
-          signingCredentials: creds
-        );
+        var (token, expires) = await IssueTokenAsync(account);
 
         return new LoginResponse
         {
-            Token = new JwtSecurityTokenHandler().WriteToken(token),
+            Token = token,
             Expires = expires
         };
     }
@@ -170,44 +148,14 @@ public class AccountService : IAccountService
         if (!ValidationUtils.IsValidPassword(dto.NewPassword))
             throw new Exception("The password needs at least 8 characters, with an upper-case letter, a lower-case letter, a number and a special character.");
         account.PasswordHash = hasher.HashPassword(account, dto.NewPassword);
+        account.TokenVersion++;
         await _context.SaveChangesAsync();
 
-        var claims = new List<Claim>
-    {
-        new Claim(ClaimTypes.NameIdentifier, account.Id.ToString()),
-        new Claim(JwtRegisteredClaimNames.Sub, account.Id.ToString()),
-        new Claim(ClaimTypes.Name, $"{account.FirstName} {account.LastName}"),
-        new Claim(ClaimTypes.Email, account.Email),
-        new Claim(ClaimTypes.Role, account.Role.Name),
-        new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-    };
-        if (account.RoleId == 2)
-        {
-            var employee = await _context.Employees.FirstOrDefaultAsync(e => e.AccountId == account.Id);
-            if (employee != null)
-            {
-                claims.Add(new Claim("branchId", employee.BranchId.ToString()));
-                claims.Add(new Claim("employeeId", employee.Id.ToString()));
-            }
-        }
-
-        var jwt = _config.GetSection("Jwt");
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var expires = DateTime.UtcNow.AddMinutes(double.Parse(jwt["ExpireMinutes"]!));
-
-        var token = new JwtSecurityToken(
-          issuer: jwt["Issuer"],
-          audience: jwt["Audience"],
-          claims: claims,
-          expires: expires,
-          signingCredentials: creds
-        );
+        var (token, expires) = await IssueTokenAsync(account);
 
         return new ChangePasswordResponse
         {
-            Token = new JwtSecurityTokenHandler().WriteToken(token),
+            Token = token,
             Expires = expires
         };
     }
@@ -234,42 +182,29 @@ public class AccountService : IAccountService
 
         await _context.SaveChangesAsync();
 
-        var claims = new List<Claim>
-    {
-        new Claim(ClaimTypes.NameIdentifier, account.Id.ToString()),
-        new Claim(JwtRegisteredClaimNames.Sub, account.Id.ToString()),
-        new Claim(ClaimTypes.Name, $"{account.FirstName} {account.LastName}"),
-        new Claim(ClaimTypes.Email, account.Email),
-        new Claim(ClaimTypes.Role, account.Role.Name),
-        new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-    };
-        if (account.RoleId == 2)
-        {
-            var employee = await _context.Employees.FirstOrDefaultAsync(e => e.AccountId == account.Id);
-            if (employee != null)
-            {
-                claims.Add(new Claim("branchId", employee.BranchId.ToString()));
-                claims.Add(new Claim("employeeId", employee.Id.ToString()));
-            }
-        }
+        var (token, expires) = await IssueTokenAsync(account);
 
+        return new EditProfileResponse
+        {
+            Token = token,
+            Expires = expires
+        };
+    }
+
+    private async Task<(string Token, DateTime Expires)> IssueTokenAsync(Account account)
+    {
         var jwt = _config.GetSection("Jwt");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var expires = DateTime.UtcNow.AddMinutes(double.Parse(jwt["ExpireMinutes"]!));
 
         var token = new JwtSecurityToken(
-          issuer: jwt["Issuer"],
-          audience: jwt["Audience"],
-          claims: claims,
-          expires: expires,
-          signingCredentials: creds
-        );
-        return new EditProfileResponse
-        {
-            Token = new JwtSecurityTokenHandler().WriteToken(token),
-            Expires = expires
-        };
+            issuer: jwt["Issuer"],
+            audience: jwt["Audience"],
+            claims: await LoginClaims.ForAsync(_context, account),
+            expires: expires,
+            signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+
+        return (new JwtSecurityTokenHandler().WriteToken(token), expires);
     }
 
     public async Task<AccountResponse> GetCurrentAccountAsync()

@@ -1,7 +1,14 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Text.Json;
+using Knjigoteka.Services.Database;
+using Knjigoteka.Services.Services;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using RabbitMQ.Client;
 using Testcontainers.PostgreSql;
 
 namespace Knjigoteka.Tests;
@@ -23,8 +30,15 @@ public class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__ExpireMinutes", "60");
         Environment.SetEnvironmentVariable("Stripe__SecretKey", "sk_test_not_a_real_key");
 
-        _api = new WebApplicationFactory<Program>();
+        _api = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+            host.ConfigureTestServices(services => services.AddSingleton<IRabbitMQService, NoQueue>()));
     }
+
+    /// <summary>Every endpoint the running API answers, as "GET api/Books/{id}".</summary>
+    public IEnumerable<string> Endpoints() => _api.Services.GetRequiredService<EndpointDataSource>().Endpoints
+        .OfType<RouteEndpoint>()
+        .SelectMany(e => e.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods
+            .Select(method => $"{method} {e.RoutePattern.RawText}"));
 
     /// <summary>
     /// A database that has been in use has statistics about its tables, and Postgres then reads small ones
@@ -44,6 +58,38 @@ public class ApiFixture : IAsyncLifetime
         (await Register(client, email)).EnsureSuccessStatusCode();
         await LogIn(client, email);
         return client;
+    }
+
+    /// <summary>Registers a new account, makes it an employee of the branch and logs it in.</summary>
+    public async Task<TestEmployee> NewEmployee(int branchId)
+    {
+        var app = NewClient();
+        var email = $"{Guid.NewGuid():N}@example.com";
+        (await Register(app, email)).EnsureSuccessStatusCode();
+        await LogIn(app, email);
+
+        var accountId = (await app.Json("/api/Account/me")).Number();
+        var employee = await (await Admin()).Create("/api/Employee", new { accountId, branchId });
+        await LogIn(app, email); // a new role needs a new login
+
+        return new TestEmployee(app, email, accountId, employee.Number());
+    }
+
+    /// <summary>The branch of the sample employee, and the other one.</summary>
+    public async Task<(int Home, int Away)> Branches()
+    {
+        var home = (await (await Employee()).Json("/api/Account/me")).Number("branchId");
+        var away = (await (await Admin()).Items("/api/Branches")).Select(b => b.Number()).First(id => id != home);
+        return (home, away);
+    }
+
+    /// <summary>Straight into the database: no endpoint deactivates an account until deleting one is built.</summary>
+    public async Task Deactivate(int accountId)
+    {
+        using var scope = _api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
+        (await db.Accounts.FindAsync(accountId))!.IsDeactivated = true;
+        await db.SaveChangesAsync();
     }
 
     public Task<HttpClient> Admin() => ClientFor("admin@knjigoteka.local", "Admin123!");
@@ -76,6 +122,19 @@ public class ApiFixture : IAsyncLifetime
         await _api.DisposeAsync();
         await _db.DisposeAsync();
     }
+}
+
+public record TestEmployee(HttpClient App, string Email, int AccountId, int EmployeeId);
+
+/// <summary>The queue is faked: messages go nowhere.</summary>
+public class NoQueue : IRabbitMQService
+{
+    public IModel GetChannel() => DispatchProxy.Create<IModel, Ignore>();
+}
+
+public class Ignore : DispatchProxy
+{
+    protected override object? Invoke(MethodInfo? method, object?[]? args) => null;
 }
 
 [CollectionDefinition(Name)]

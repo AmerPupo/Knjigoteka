@@ -15,6 +15,7 @@ public class SaleController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "Employee")]
     public async Task<ActionResult> Create([FromBody] SaleInsert request)
     {
         try
@@ -29,6 +30,7 @@ public class SaleController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "Admin,Employee")]
     public async Task<ActionResult> GetAll([FromQuery] int? branchId, [FromQuery] DateTime? dateFrom, [FromQuery] DateTime? dateTo)
     {
         var res = await _service.GetAllAsync(branchId, dateFrom, dateTo);

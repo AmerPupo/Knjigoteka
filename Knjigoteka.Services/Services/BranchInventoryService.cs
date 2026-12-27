@@ -207,17 +207,6 @@ namespace Knjigoteka.Services.Services
         }
 
 
-        public async Task<bool> DeleteAsync(int branchId, int bookId)
-        {
-            var bb = await _context.BookBranches
-                .FirstOrDefaultAsync(x => x.BranchId == branchId && x.BookId == bookId);
-            if (bb == null) return false;
-
-            _context.BookBranches.Remove(bb);
-            await _context.SaveChangesAsync();
-            return true;
-        }
-
         protected BranchInventoryResponse MapToDto(BookBranch bb)
         {
             if (bb == null)
