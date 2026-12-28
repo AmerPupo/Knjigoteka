@@ -54,7 +54,7 @@ The online API is the same `Dockerfile`, run by Vercel, with its data in Postgre
 
 ### Set up once
 
-1. In [Neon](https://neon.com), create a project with Postgres 17 in Frankfurt (`eu-central-1`). In its SQL editor run:
+1. In [Neon](https://neon.com), create a project with Postgres 17 or 18 in Frankfurt (`eu-central-1`). In its SQL editor run:
 
    ```sql
    CREATE DATABASE knjigoteka LOCALE_PROVIDER icu ICU_LOCALE 'en-US' TEMPLATE template0;
