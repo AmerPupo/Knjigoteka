@@ -6,6 +6,7 @@ using Knjigoteka.Services.Services;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
@@ -104,6 +105,38 @@ public class ApiFixture : IAsyncLifetime
         var home = (await (await Employee()).Json("/api/Account/me")).Number("branchId");
         var away = (await (await Admin()).Items("/api/Branches")).Select(b => b.Number()).First(id => id != home);
         return (home, away);
+    }
+
+    /// <summary>A book of its own, so a test's stock isn't shared with other tests.</summary>
+    public async Task<int> NewBook(int warehouseStock)
+    {
+        var admin = await Admin();
+        var genreId = (await admin.Items("/api/Genres"))[0].Number();
+        var languageId = (await admin.Items("/api/Languages"))[0].Number();
+        var book = await admin.Create("/api/Books", new
+        {
+            title = $"Book {Guid.NewGuid():N}", author = "Test Author", genreId, languageId, isbn = "9789958000000",
+            year = 2000, warehouseStock, shortDescription = "For a test.", price = 10, bookImage = "",
+        });
+        return book.Number();
+    }
+
+    /// <summary>Moves copies from the central warehouse to the employee's branch, the way staff do it.</summary>
+    public async Task Restock(HttpClient employee, int bookId, int copiesForSale, int libraryCopies = 0)
+    {
+        var request = await employee.Create("/api/RestockRequests",
+            new { bookId, quantityRequested = copiesForSale + libraryCopies });
+        (await (await Admin()).PostAsync($"/api/RestockRequests/{request.Number()}/approve", null))
+            .EnsureSuccessStatusCode();
+        (await employee.PutAsJsonAsync("/api/branches/inventory", new { bookId, copiesForSale, libraryCopies }))
+            .EnsureSuccessStatusCode();
+    }
+
+    /// <summary>Straight into the database, past every rule the code has.</summary>
+    public async Task RunSql(string sql)
+    {
+        using var scope = _api.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<DatabaseContext>().Database.ExecuteSqlRawAsync(sql);
     }
 
     /// <summary>Straight into the database: no endpoint deactivates an account until deleting one is built.</summary>

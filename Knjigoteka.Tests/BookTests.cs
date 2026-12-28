@@ -25,7 +25,8 @@ public class BookTests(ApiFixture api)
 
         var books = await Books(client, "/api/Books");
 
-        Assert.Equal(SampleTitles, books.Select(Title));
+        // Other tests add books of their own, which come after these.
+        Assert.Equal(SampleTitles, books.Take(SampleTitles.Length).Select(Title));
         Assert.Equal("Novel", books[0].GetProperty("genreName").GetString());
         Assert.Equal("Bosnian", books[0].GetProperty("languageName").GetString());
     }

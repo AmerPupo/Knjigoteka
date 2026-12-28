@@ -58,8 +58,7 @@ namespace Knjigoteka.Services.Services
             var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException("Employee must have a branch.");
 
             var query = AddInclude(_context.RestockRequests)
-                .Where(r => r.BranchId == branchId && r.Status == RestockRequestStatus.Approved)
-                .AsQueryable();
+                .Where(r => r.BranchId == branchId);
 
             if (bookId.HasValue)
                 query = query.Where(r => r.BookId == bookId.Value);
@@ -142,46 +141,56 @@ namespace Knjigoteka.Services.Services
 
         public async Task<bool> ApproveAsync(int id)
         {
-            var entity = await _context.RestockRequests.Include(r => r.Book)
-                .FirstOrDefaultAsync(r => r.Id == id)
+            var request = await _context.RestockRequests.FindAsync(id)
                 ?? throw new KeyNotFoundException("Request not found.");
 
-            if (entity.Status != RestockRequestStatus.Pending)
-                throw new InvalidOperationException("Request already processed.");
+            // All or nothing: leaving before the commit leaves the request pending.
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            await DecideAsync(id, RestockRequestStatus.Approved);
 
-            entity.Status = RestockRequestStatus.Approved;
-            entity.Book.WarehouseStock -= entity.QuantityRequested;
-            await _context.SaveChangesAsync();
+            // The database checks and takes in one step, so two approvals can't both get the same copies.
+            var taken = await _context.Books
+                .Where(b => b.Id == request.BookId && b.WarehouseStock >= request.QuantityRequested)
+                .ExecuteUpdateAsync(set => set.SetProperty(b => b.WarehouseStock, b => b.WarehouseStock - request.QuantityRequested));
+            if (taken == 0)
+                throw new InvalidOperationException("The central warehouse no longer has enough copies.");
+
+            await transaction.CommitAsync();
             return true;
         }
 
         public async Task<bool> RejectAsync(int id)
         {
-            var entity = await _context.RestockRequests.FindAsync(id)
-                ?? throw new KeyNotFoundException("Request not found.");
+            if (!await _context.RestockRequests.AnyAsync(r => r.Id == id))
+                throw new KeyNotFoundException("Request not found.");
 
-            if (entity.Status != RestockRequestStatus.Pending)
-                throw new InvalidOperationException("Request already processed.");
-
-            entity.Status = RestockRequestStatus.Rejected;
-            await _context.SaveChangesAsync();
+            await DecideAsync(id, RestockRequestStatus.Rejected);
             return true;
         }
+
+        // Changes only a request that is still pending at that moment, so it is decided once.
+        private async Task DecideAsync(int id, RestockRequestStatus decision)
+        {
+            var changed = await _context.RestockRequests
+                .Where(r => r.Id == id && r.Status == RestockRequestStatus.Pending)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, decision));
+            if (changed == 0)
+                throw new InvalidOperationException("Request already processed.");
+        }
+
         public override async Task<bool> Delete(int id)
         {
-            var entity = await _context.RestockRequests.FindAsync(id);
-
             // Someone else's request, or one for a branch the employee has left, is not found.
-            if (entity == null || entity.EmployeeId != _accountContext.EmployeeId
-                || entity.BranchId != _accountContext.BranchId)
-                return false;
+            var mine = _context.RestockRequests.Where(r => r.Id == id
+                && r.EmployeeId == _accountContext.EmployeeId && r.BranchId == _accountContext.BranchId);
 
-            if (entity.Status != RestockRequestStatus.Pending)
+            // Deleted only if still pending at that moment, so it can't remove a request just approved.
+            if (await mine.Where(r => r.Status == RestockRequestStatus.Pending).ExecuteDeleteAsync() > 0)
+                return true;
+
+            if (await mine.AnyAsync())
                 throw new InvalidOperationException("Only pending requests can be cancelled.");
-
-            _context.RestockRequests.Remove(entity);
-            await _context.SaveChangesAsync();
-            return true;
+            return false;
         }
 
     }

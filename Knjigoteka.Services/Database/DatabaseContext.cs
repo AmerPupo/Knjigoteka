@@ -79,8 +79,30 @@ namespace Knjigoteka.Services.Database
                 r.CustomerId,
                 r.Status
             });
+            // Deleting a branch must not delete its sales.
+            modelBuilder.Entity<Sale>()
+                .HasOne(s => s.Branch)
+                .WithMany()
+                .HasForeignKey(s => s.BranchId)
+                .OnDelete(DeleteBehavior.Restrict);
             IgnoreCapitals(modelBuilder);
+            RefuseNegativeStock(modelBuilder);
             base.OnModelCreating(modelBuilder);
+        }
+
+        // Whatever the code does, the database itself never holds less than no copies.
+        private static void RefuseNegativeStock(ModelBuilder modelBuilder)
+        {
+            (Type Entity, string Column)[] columns =
+            [
+                (typeof(Book), nameof(Book.WarehouseStock)),
+                (typeof(BookBranch), nameof(BookBranch.CopiesForSale)),
+                (typeof(BookBranch), nameof(BookBranch.LibraryCopies)),
+            ];
+
+            foreach (var (entity, column) in columns)
+                modelBuilder.Entity(entity).ToTable(table => table.HasCheckConstraint(
+                    $"CK_{entity.Name}_{column}_NotNegative", $"\"{column}\" >= 0"));
         }
 
         // Postgres compares text case-sensitively. These columns are searched or logged in with, so they use citext.

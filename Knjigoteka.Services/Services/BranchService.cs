@@ -61,8 +61,7 @@ namespace Knjigoteka.Services.Services
 
             var sold = await _context.Sales
                 .Include(s => s.Items)
-                .Include(s => s.Employee) 
-                .Where(x => x.Employee.BranchId == req.BranchId && x.SaleDate >= from && x.SaleDate <= to)
+                .Where(x => x.BranchId == req.BranchId && x.SaleDate >= from && x.SaleDate <= to)
                 .ToListAsync();
 
             var borrowed = await _context.Loans

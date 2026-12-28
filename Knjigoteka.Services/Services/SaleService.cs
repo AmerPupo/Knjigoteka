@@ -21,56 +21,53 @@ public class SaleService : ISaleService
     {
         if (request.Items == null || request.Items.Count == 0)
             throw new Exception("A sale needs at least one item.");
+        if (request.Items.Any(i => i.Quantity <= 0))
+            throw new Exception("Quantity must be greater than 0.");
 
-        var employee = await _db.Employees
-            .Include(e => e.Account)
-            .FirstOrDefaultAsync(e => e.Id == _accountContext.EmployeeId)
-            ?? throw new Exception("Employee not found.");
-
-        var branchId = employee.BranchId;
+        var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
 
         var sale = new Sale
         {
-            EmployeeId = employee.Id,
-            SaleDate = DateTime.UtcNow,
-            TotalAmount = 0
+            EmployeeId = _accountContext.EmployeeId ?? throw new UnauthorizedAccessException(),
+            BranchId = branchId,
+            SaleDate = DateTime.UtcNow
         };
-        await _db.SaveChangesAsync();
 
-        foreach (var item in request.Items)
+        // All or nothing: leaving before the commit puts back every copy already taken.
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
+        // Always in the same order, so two sales of the same books can't wait for each other forever.
+        foreach (var item in request.Items.OrderBy(i => i.BookId))
         {
-            var bb = await _db.BookBranches
-                .Include(b => b.Book)
-                .FirstOrDefaultAsync(b => b.BranchId == branchId && b.BookId == item.BookId)
+            var shelf = _db.BookBranches.Where(b => b.BranchId == branchId && b.BookId == item.BookId);
+
+            // The database checks and takes in one step, so the last copy can't be sold twice.
+            var taken = await shelf
+                .Where(b => b.CopiesForSale >= item.Quantity)
+                .ExecuteUpdateAsync(set => set.SetProperty(b => b.CopiesForSale, b => b.CopiesForSale - item.Quantity));
+
+            var stock = await shelf.AsNoTracking().Include(b => b.Book).FirstOrDefaultAsync()
                 ?? throw new Exception($"Book (id={item.BookId}) is not available at this branch.");
 
-            if (item.Quantity <= 0)
-                throw new Exception("Quantity must be greater than 0.");
-
-            if (item.Quantity > bb.CopiesForSale)
-                throw new Exception($"Not enough copies of '{bb.Book.Title}' in stock (at most {bb.CopiesForSale}).");
-
-            bb.CopiesForSale -= item.Quantity;
-
-            decimal unitPrice = bb.Book.Price;
+            if (taken == 0)
+                throw new Exception($"Not enough copies of '{stock.Book.Title}' in stock (at most {stock.CopiesForSale}).");
 
             sale.Items.Add(new SaleItem
             {
                 BookId = item.BookId,
                 Quantity = item.Quantity,
-                UnitPrice = unitPrice
+                UnitPrice = stock.Book.Price
             });
-            await _db.SaveChangesAsync();
-
-            sale.TotalAmount += unitPrice * item.Quantity;
+            sale.TotalAmount += stock.Book.Price * item.Quantity;
         }
 
         _db.Sales.Add(sale);
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         var full = await _db.Sales
             .Include(s => s.Employee).ThenInclude(e => e.Account)
-            .Include(s => s.Employee).ThenInclude(e => e.Branch)
+            .Include(s => s.Branch)
             .Include(s => s.Items).ThenInclude(si => si.Book)
             .FirstOrDefaultAsync(s => s.Id == sale.Id);
 
@@ -82,14 +79,14 @@ public class SaleService : ISaleService
     {
         var q = _db.Sales
             .Include(s => s.Employee).ThenInclude(e => e.Account)
-            .Include(s => s.Employee).ThenInclude(e => e.Branch)
+            .Include(s => s.Branch)
             .Include(s => s.Items).ThenInclude(i => i.Book)
             .AsQueryable();
 
         if (_accountContext.Role == "Employee")
             branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
         if (branchId.HasValue)
-            q = q.Where(s => s.Employee.BranchId == branchId.Value);
+            q = q.Where(s => s.BranchId == branchId.Value);
         if (dateFrom.HasValue)
             q = q.Where(s => s.SaleDate >= dateFrom.Value.AsUtc());
         if (dateTo.HasValue)
@@ -105,8 +102,8 @@ public class SaleService : ISaleService
         Id = sale.Id,
         EmployeeId = sale.EmployeeId,
         EmployeeName = $"{sale.Employee.Account.FirstName} {sale.Employee.Account.LastName}",
-        BranchId = sale.Employee.BranchId, // From the employee
-        BranchName = sale.Employee.Branch.Name,
+        BranchId = sale.BranchId,
+        BranchName = sale.Branch.Name,
         SaleDate = sale.SaleDate,
         TotalAmount = sale.TotalAmount,
         Items = sale.Items.Select(i => new SaleItemResponse
