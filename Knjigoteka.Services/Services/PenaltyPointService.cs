@@ -19,12 +19,13 @@ namespace Knjigoteka.Services.Services
             _context = context;
         }
 
-        public async Task AddAsync(int customerId, string reason)
+        public async Task AddAsync(int customerId, string reason, DateTime? givenAt = null)
         {
             var point = new PenaltyPoint
             {
                 CustomerId = customerId,
-                Reason = reason
+                Reason = reason,
+                CreatedAt = givenAt ?? DateTime.UtcNow
             };
 
             _context.PenaltyPoints.Add(point);

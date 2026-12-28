@@ -56,7 +56,7 @@ public class ApiFixture : IAsyncLifetime
                     : new RabbitMQService(new ConfigurationBuilder().Build()))));
     }
 
-    /// <summary>The API's clock for everything with a deadline.</summary>
+    /// <summary>The clock the API reads for the 48 hours a reservation lasts.</summary>
     public TestClock Clock { get; } = new();
 
     /// <summary>The owner's command, run the way the container runs it.</summary>

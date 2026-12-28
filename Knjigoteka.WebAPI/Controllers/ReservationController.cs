@@ -10,7 +10,7 @@ namespace Knjigoteka.WebAPI.Controllers
     [Route("api/[controller]")]
     [ApiController]
     public class ReservationsController
-        : BaseCRUDController<ReservationResponse, ReservationSearchObject, ReservationRequest, ReservationRequest>
+        : BaseController<ReservationResponse, ReservationSearchObject>
     {
         private readonly IReservationService _reservationService;
 
@@ -22,18 +22,7 @@ namespace Knjigoteka.WebAPI.Controllers
             _reservationService = service;
         }
 
-        // A reservation is cancelled, never edited or deleted.
-        [NonAction]
-        public override Task<ReservationResponse> Update(int id, ReservationRequest update)
-            => base.Update(id, update);
-
-        [NonAction]
-        public override Task<IActionResult> Delete(int id) => base.Delete(id);
-
-        // Replaced by Reserve, which can say why it refused.
-        [NonAction]
-        public override Task<ReservationResponse> Insert(ReservationRequest insert) => base.Insert(insert);
-
+        // A reservation is made and cancelled, never edited or deleted.
         [HttpPost]
         [Authorize]
         public async Task<IActionResult> Reserve(ReservationRequest request)

@@ -169,6 +169,46 @@ public class ReservationTests(ApiFixture api) : IDisposable
     }
 
     [Fact]
+    public async Task A_walk_in_loan_is_refused_by_the_same_rules()
+    {
+        var employee = await api.Employee();
+        var customer = await api.NewCustomerClient();
+        var customerId = (await customer.Json("/api/Account/me")).Number();
+        var (reserved, branch) = await NewLibraryBook(copies: 2);
+        var (second, _) = await NewLibraryBook(copies: 1);
+        var (third, _) = await NewLibraryBook(copies: 1);
+        var (fourth, _) = await NewLibraryBook(copies: 1);
+        await Reserve(customer, reserved, branch);
+
+        var again = await employee.PostAsJsonAsync("/api/Loans", new { bookId = reserved, customerId });
+        Assert.Contains("already has this book", await again.Content.ReadAsStringAsync());
+        Assert.Equal(1, await FreeCopies(reserved, branch));
+
+        await employee.Create("/api/Loans", new { bookId = second, customerId });
+        await employee.Create("/api/Loans", new { bookId = third, customerId });
+        var tooMany = await employee.PostAsJsonAsync("/api/Loans", new { bookId = fourth, customerId });
+        Assert.Contains("3 library copies", await tooMany.Content.ReadAsStringAsync());
+        Assert.Equal(1, await FreeCopies(fourth, branch));
+    }
+
+    [Fact]
+    public async Task A_point_for_an_expired_reservation_is_dated_at_the_deadline_however_late_it_is_noticed()
+    {
+        var (book, branch) = await NewLibraryBook(copies: 1);
+        var customer = await api.NewCustomerClient();
+        var reservation = await Reserve(customer, book, branch);
+        var deadline = Time(reservation, "pickupDeadline");
+
+        api.Clock.StoppedAt = deadline.AddDays(3);
+        var expired = await customer.Json($"/api/Reservations/{reservation.Number()}");
+
+        // Postgres keeps microseconds, .NET a little more.
+        var tolerance = TimeSpan.FromMilliseconds(1);
+        Assert.Equal(deadline, Time(expired, "expiredAt"), tolerance);
+        Assert.Equal(deadline, Time(Assert.Single(await PenaltyPoints(customer)), "createdAt"), tolerance);
+    }
+
+    [Fact]
     public async Task A_reservation_with_no_free_copy_says_why()
     {
         var (lent, branch) = await NewLibraryBook(copies: 1);
