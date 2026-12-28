@@ -94,7 +94,11 @@ The online API is the same `Dockerfile`, run by Vercel, with its data in Postgre
 
 `vercel.json` puts the API in Frankfurt, next to the database.
 
-The online API has no queue until the [email service](https://github.com/AmerPupo/Knjigoteka/issues/15) is built: no emails are sent, and availability alerts stay waiting. Card payments also need `Stripe__SecretKey`.
+What doesn't work online yet:
+
+- No queue until the [email service](https://github.com/AmerPupo/Knjigoteka/issues/15) is built: no emails are sent, and availability alerts stay waiting.
+- Reservations are expired by a loop inside the API, which sleeps when nobody is using it. A [timed job](https://github.com/AmerPupo/Knjigoteka/issues/8) will replace it.
+- Card payments need `Stripe__SecretKey`.
 
 ## Apps
 

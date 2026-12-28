@@ -60,7 +60,9 @@ builder.Services.AddScoped<ICityService, CityService>();
 builder.Services.AddScoped<IRatingService, RatingService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddSingleton<IRabbitMQService, RabbitMQService>();
-builder.Services.AddScoped<StripeService>(); // without Stripe__SecretKey only card payments fail
+// StripeController uses this process-wide key. Without one the API still starts and only card payments fail.
+Stripe.StripeConfiguration.ApiKey = builder.Configuration["Stripe:SecretKey"];
+builder.Services.AddScoped<StripeService>();
 
 
 builder.Services.AddHostedService<ReservationExpirationBackgroundService>();

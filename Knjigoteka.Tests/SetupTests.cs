@@ -18,6 +18,15 @@ public class SetupTests(ApiFixture api)
         Assert.False(old.IsSuccessStatusCode);
     }
 
+    // Looks at Stripe's own setting: no test reaches Stripe, so nothing else would notice the key missing.
+    [Fact]
+    public void Stripe_is_given_the_key_in_the_settings()
+    {
+        api.NewClient().Dispose();
+
+        Assert.Equal("sk_test_not_a_real_key", Stripe.StripeConfiguration.ApiKey);
+    }
+
     [Theory]
     [InlineData(" ")]
     [InlineData("short")]

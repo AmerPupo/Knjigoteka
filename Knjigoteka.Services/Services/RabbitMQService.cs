@@ -11,7 +11,7 @@ namespace Knjigoteka.Services.Services
         private IConnection? _connection;
         private bool _disposed = false;
         private readonly RabbitMQ.Client.IModel? channel;
-        private readonly string _queueName = Environment.GetEnvironmentVariable("RABBITMQ_QUEUE") ?? "mailqueue";
+        private readonly string _queueName = "mailqueue";
 
         public RabbitMQService(IConfiguration configuration)
         {
@@ -19,9 +19,10 @@ namespace Knjigoteka.Services.Services
             if (string.IsNullOrEmpty(host))
                 return; // no queue here: the online API has none until QStash (#15)
 
-            var username = Environment.GetEnvironmentVariable("RABBITMQ_USERNAME") ?? "guest";
-            var password = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? "guest";
-            var port = int.TryParse(Environment.GetEnvironmentVariable("RABBITMQ_PORT"), out var p) ? p : 5672;
+            _queueName = configuration["RABBITMQ_QUEUE"] ?? _queueName;
+            var username = configuration["RABBITMQ_USERNAME"] ?? "guest";
+            var password = configuration["RABBITMQ_PASSWORD"] ?? "guest";
+            var port = int.TryParse(configuration["RABBITMQ_PORT"], out var p) ? p : 5672;
 
             _factory = new ConnectionFactory()
             {
