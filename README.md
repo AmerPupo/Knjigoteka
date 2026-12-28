@@ -97,7 +97,7 @@ The online API is the same `Dockerfile`, run by Vercel, with its data in Postgre
 What doesn't work online yet:
 
 - No queue until the [email service](https://github.com/AmerPupo/Knjigoteka/issues/15) is built: no emails are sent, and availability alerts stay waiting.
-- Reservations are expired by a loop inside the API, which sleeps when nobody is using it. A [timed job](https://github.com/AmerPupo/Knjigoteka/issues/8) will replace it.
+- No hourly job yet ([#17](https://github.com/AmerPupo/Knjigoteka/issues/17)). Reservations still expire on time: a hold older than 48 hours is released before anything reads or lends library copies.
 - Card payments need `Stripe__SecretKey`.
 
 ## Apps

@@ -15,15 +15,19 @@ namespace Knjigoteka.Services.Services
     {
         private readonly DatabaseContext _context;
         private readonly IRabbitMQService _rabbitMQ;
+        private readonly IReservationService _reservations;
 
-        public BranchInventoryService(DatabaseContext context, IRabbitMQService rabbitMQ)
+        public BranchInventoryService(DatabaseContext context, IRabbitMQService rabbitMQ, IReservationService reservations)
         {
             _context = context;
             _rabbitMQ = rabbitMQ;
+            _reservations = reservations;
         }
 
         public async Task<PagedResult<BranchInventoryResponse>> GetAsync(BranchInventorySearchObject search)
         {
+            await _reservations.ExpirePendingReservationsAsync(); // so an expired hold shows as free
+
             var q = _context.BookBranches
                 .Include(bb => bb.Book).ThenInclude(b => b.Genre)
                 .Include(bb => bb.Book).ThenInclude(b => b.Language)
@@ -168,6 +172,8 @@ namespace Knjigoteka.Services.Services
 
         public async Task<List<BranchInventoryResponse>> GetAvailabilityByBookIdAsync(int bookId)
         {
+            await _reservations.ExpirePendingReservationsAsync();
+
             var query = _context.BookBranches
                 .Include(bb => bb.Book).ThenInclude(b => b.Genre)
                 .Include(bb => bb.Book).ThenInclude(b => b.Language)

@@ -1,4 +1,5 @@
 ﻿using Knjigoteka.Model.Entities;
+using Knjigoteka.Model.Helpers;
 using Knjigoteka.Model.Requests;
 using Knjigoteka.Model.Responses;
 using Knjigoteka.Model.SearchObjects;
@@ -13,17 +14,21 @@ namespace Knjigoteka.Services.Services
     public class ReservationService
         : BaseCRUDService<ReservationResponse, ReservationSearchObject, ReservationRequest, ReservationRequest, Reservation>, IReservationService
     {
+        private const int MaxLibraryCopies = 3;
+
         private readonly IAccountContext _accountContext;
         private readonly DatabaseContext _context;
         private readonly IPenaltyPointService _penaltyPointService;
         private readonly IAccountService _accountService;
         private readonly ILogger<ReservationService> _logger;
+        private readonly TimeProvider _time;
         public ReservationService(
                DatabaseContext context,
                IAccountContext accountContext,
                IPenaltyPointService penaltyPointService,
                IAccountService accountService,
-               ILogger<ReservationService> logger)
+               ILogger<ReservationService> logger,
+               TimeProvider time)
                : base(context)
         {
             _context = context;
@@ -31,6 +36,7 @@ namespace Knjigoteka.Services.Services
             _penaltyPointService = penaltyPointService;
             _accountService = accountService;
             _logger = logger;
+            _time = time;
         }
 
         protected override IQueryable<Reservation> AddInclude(IQueryable<Reservation> query)
@@ -51,8 +57,15 @@ namespace Knjigoteka.Services.Services
             return query.Where(r => r.CustomerId == accountId || r.BranchId == branchId);
         }
 
+        public override async Task<PagedResult<ReservationResponse>> Get(ReservationSearchObject? search = null)
+        {
+            await ExpirePendingReservationsAsync();
+            return await base.Get(search);
+        }
+
         public override async Task<ReservationResponse> GetById(int id)
         {
+            await ExpirePendingReservationsAsync();
             var entity = await Visible(AddInclude(_context.Reservations)).FirstOrDefaultAsync(r => r.Id == id)
                 ?? throw new KeyNotFoundException("Reservation not found.");
 
@@ -89,81 +102,107 @@ namespace Knjigoteka.Services.Services
 
         public override async Task<ReservationResponse> Insert(ReservationRequest request)
         {
+            await ExpirePendingReservationsAsync();
+
             var customerId = _accountContext.AccountId;
 
-            var existing = await _context.Reservations.AnyAsync(r =>
-                r.CustomerId == customerId &&
-                r.BookId == request.BookId &&
-                r.Status == ReservationStatus.Pending);
+            // All or nothing: the copy leaves the shelf only if the reservation is saved.
+            await using var transaction = await _context.Database.BeginTransactionAsync();
 
-            if (existing)
-                throw new InvalidOperationException("You already have an active reservation for this book.");
-            var bookBranch = await _context.BookBranches
-            .FirstOrDefaultAsync(bb => bb.BranchId == request.BranchId && bb.BookId == request.BookId);
+            // Locks the customer's own account row, so two of their requests at once are counted one after the other.
+            await _context.Database.ExecuteSqlAsync(
+                $"""SELECT 1 FROM "Accounts" WHERE "Id" = {customerId} FOR NO KEY UPDATE""");
 
-            if (bookBranch == null || !bookBranch.SupportsLoans || bookBranch.LibraryCopies <= 0)
-                throw new InvalidOperationException("This book can't be reserved at this branch.");
+            var held = await _context.Reservations
+                .Where(r => r.CustomerId == customerId && r.Status == ReservationStatus.Pending)
+                .Select(r => r.BookId)
+                .Concat(_context.Loans.Where(l => l.CustomerId == customerId && l.ReturnedAt == null).Select(l => l.BookId))
+                .ToListAsync();
+            if (held.Contains(request.BookId))
+                throw new InvalidOperationException("You already have this book, reserved or on loan.");
+            if (held.Count >= MaxLibraryCopies)
+                throw new InvalidOperationException($"You already have {MaxLibraryCopies} library copies, counting reservations and loans.");
 
-            bookBranch.LibraryCopies -= 1;
-            var entity = new Reservation
-            {
-                BookId = request.BookId,
-                BranchId = request.BranchId,
-                ReservedAt = DateTime.UtcNow,
-                Status = ReservationStatus.Pending,
-                CustomerId = customerId
-            };
+            var shelf = _context.BookBranches.Where(b =>
+                b.BookId == request.BookId && b.BranchId == request.BranchId && b.SupportsLoans);
 
+            // The database checks and takes in one step, so the last copy goes to only one person.
+            var taken = await shelf.Where(b => b.LibraryCopies > 0)
+                .ExecuteUpdateAsync(set => set.SetProperty(b => b.LibraryCopies, b => b.LibraryCopies - 1));
+            if (taken == 0)
+                throw new InvalidOperationException(await shelf.AnyAsync()
+                    ? "All library copies of this book at this branch are taken."
+                    : "This branch doesn't lend this book.");
+
+            var entity = MapToEntity(request);
             _context.Reservations.Add(entity);
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
 
-            var full = await _context.Reservations
-                .Include(r => r.Book)
-                .Include(r => r.Branch)
-                .Include(r => r.Customer)
-                .FirstAsync(r => r.Id == entity.Id);
-
+            var full = await AddInclude(_context.Reservations).FirstAsync(r => r.Id == entity.Id);
             return MapToDto(full);
         }
+
+        // Cancelling removes the reservation and puts its copy back.
+        public override async Task<bool> Delete(int id)
+        {
+            await ExpirePendingReservationsAsync(); // past the deadline there is nothing left to cancel
+
+            var reservation = await Visible(_context.Reservations.AsNoTracking()).FirstOrDefaultAsync(r => r.Id == id);
+            if (reservation == null) return false;
+
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            // Removed only if still waiting at this moment, so its copy can't come back twice.
+            var removed = await _context.Reservations
+                .Where(r => r.Id == id && r.Status == ReservationStatus.Pending)
+                .ExecuteDeleteAsync();
+            if (removed == 0)
+                throw new InvalidOperationException("Only a reservation still waiting for pickup can be cancelled.");
+
+            await ReturnCopyAsync(reservation);
+            await transaction.CommitAsync();
+            return true;
+        }
+
+        private Task ReturnCopyAsync(Reservation reservation) => _context.BookBranches
+            .Where(b => b.BookId == reservation.BookId && b.BranchId == reservation.BranchId)
+            .ExecuteUpdateAsync(set => set.SetProperty(b => b.LibraryCopies, b => b.LibraryCopies + 1));
+
+        // Every reservation past its deadline: the copy goes back and the customer gets a penalty point.
+        // Whatever reads or lends library copies calls this first, so nothing waits for a job to run.
+        // Safe to call any number of times, also at the same moment.
         public async Task<int> ExpirePendingReservationsAsync()
         {
-            var now = DateTime.UtcNow;
-            var toExpire = await _context.Reservations
-                .Where(r => r.Status == ReservationStatus.Pending && r.ExpiredAt != null && r.ExpiredAt < now)
+            var now = _time.GetUtcNow().UtcDateTime;
+            var reservedBy = now - Reservation.PickupWindow; // reserved then or earlier: too late
+            var due = await _context.Reservations.AsNoTracking()
+                .Where(r => r.Status == ReservationStatus.Pending && r.ReservedAt <= reservedBy)
                 .ToListAsync();
 
-            if (!toExpire.Any()) return 0;
-
-            using var tx = await _context.Database.BeginTransactionAsync();
-            try
+            var expired = 0;
+            foreach (var reservation in due)
             {
-                foreach (var r in toExpire)
-                {
-                    r.Status = ReservationStatus.Expired;
-                    r.ExpiredAt = r.ExpiredAt ?? now;
+                // All or nothing: the new status, the copy and the point are saved together.
+                await using var transaction = await _context.Database.BeginTransactionAsync();
 
-                    var bookBranch = await _context.BookBranches
-                        .FirstOrDefaultAsync(bb => bb.BookId == r.BookId && bb.BranchId == r.BranchId);
+                // Marked only if still waiting at this moment, so two callers can't both return the copy.
+                var marked = await _context.Reservations
+                    .Where(r => r.Id == reservation.Id && r.Status == ReservationStatus.Pending)
+                    .ExecuteUpdateAsync(set => set
+                        .SetProperty(r => r.Status, ReservationStatus.Expired)
+                        .SetProperty(r => r.ExpiredAt, now));
+                if (marked == 0) continue;
 
-                    if (bookBranch != null)
-                        bookBranch.LibraryCopies += 1;
-
-                    await _penaltyPointService.AddAsync(r.CustomerId, "Unclaimed reservation");
-                    await _accountService.BlockIfExceededPenaltyThreshold(r.CustomerId);
-                }
-
-                await _context.SaveChangesAsync();
-                await tx.CommitAsync();
-
-                _logger.LogInformation("Expired {Count} reservations.", toExpire.Count);
-                return toExpire.Count;
+                await ReturnCopyAsync(reservation);
+                await _penaltyPointService.AddAsync(reservation.CustomerId, "Unclaimed reservation");
+                await _accountService.BlockIfExceededPenaltyThreshold(reservation.CustomerId);
+                await transaction.CommitAsync();
+                expired++;
             }
-            catch (Exception ex)
-            {
-                await tx.RollbackAsync();
-                _logger.LogError(ex, "Error while expiring reservations.");
-                throw;
-            }
+
+            if (expired > 0) _logger.LogInformation("Expired {Count} reservations.", expired);
+            return expired;
         }
 
         protected override ReservationResponse MapToDto(Reservation entity)
@@ -178,6 +217,7 @@ namespace Knjigoteka.Services.Services
                 BranchId = entity.BranchId,
                 BranchName = entity.Branch?.Name ?? "",
                 ReservedAt = entity.ReservedAt,
+                PickupDeadline = entity.PickupDeadline,
                 ClaimedAt = entity.ClaimedAt,
                 ReturnedAt = entity.ReturnedAt,
                 ExpiredAt = entity.ExpiredAt,
@@ -191,7 +231,7 @@ namespace Knjigoteka.Services.Services
             {
                 BookId = request.BookId,
                 BranchId = request.BranchId,
-                ReservedAt = DateTime.UtcNow,
+                ReservedAt = _time.GetUtcNow().UtcDateTime,
                 Status = ReservationStatus.Pending,
                 CustomerId = _accountContext.AccountId
             };

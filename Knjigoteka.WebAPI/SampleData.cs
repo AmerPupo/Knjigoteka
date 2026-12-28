@@ -154,9 +154,9 @@ namespace Knjigoteka.WebAPI
                 new Reservation
                 {
                     CustomerId = demoCustomer.Id,
-                    BookId = books[0].Id,
+                    BookId = books[1].Id,
                     BranchId = tuzla.Id,
-                    ReservedAt = DateTime.UtcNow.AddDays(-2),
+                    ReservedAt = DateTime.UtcNow.AddHours(-2),
                     Status = ReservationStatus.Pending
                 },
                 pickedUp);
@@ -183,7 +183,7 @@ namespace Knjigoteka.WebAPI
                 },
                 new Loan // overdue
                 {
-                    CustomerId = demoCustomer.Id,
+                    CustomerId = ana.Id,
                     BookId = books[2].Id,
                     BranchId = sarajevo.Id,
                     BorrowedAt = DateTime.UtcNow.AddDays(-10),

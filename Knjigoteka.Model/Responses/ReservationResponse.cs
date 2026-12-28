@@ -16,6 +16,7 @@ namespace Knjigoteka.Model.Responses
         public int BranchId { get; set; }
         public string BranchName { get; set; } = string.Empty;
         public DateTime ReservedAt { get; set; }
+        public DateTime PickupDeadline { get; set; }
         public DateTime? ClaimedAt { get; set; }
         public DateTime? ReturnedAt { get; set; }
         public DateTime? ExpiredAt { get; set; }

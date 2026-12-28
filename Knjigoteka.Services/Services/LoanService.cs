@@ -14,16 +14,19 @@ public class LoanService : ILoanService
     private readonly IAccountContext _accountContext;
     private readonly IPenaltyPointService _penaltyPointService;
     private readonly IRabbitMQService _rabbitMQ;
-    public LoanService(DatabaseContext context, IAccountContext accountContext, IPenaltyPointService penaltyPointService, IRabbitMQService rabbitMQ)
+    private readonly IReservationService _reservations;
+    public LoanService(DatabaseContext context, IAccountContext accountContext, IPenaltyPointService penaltyPointService, IRabbitMQService rabbitMQ, IReservationService reservations)
     {
         _context = context;
         _accountContext = accountContext;
         _penaltyPointService = penaltyPointService;
         _rabbitMQ = rabbitMQ;
+        _reservations = reservations;
     }
     public async Task<LoanResponse> CreateAsync(LoanCreate req)
     {
         var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
+        await _reservations.ExpirePendingReservationsAsync();
         var bookBranch = await _context.BookBranches
             .FirstOrDefaultAsync(bb => bb.BranchId == branchId && bb.BookId == req.BookId);
         if (bookBranch == null || !bookBranch.SupportsLoans)

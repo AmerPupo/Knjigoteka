@@ -16,6 +16,11 @@ namespace Knjigoteka.Model.Entities
         public int BranchId { get; set; }
         [Required]
         public DateTime ReservedAt { get; set; }
+
+        public static readonly TimeSpan PickupWindow = TimeSpan.FromHours(48);
+        // Worked out from ReservedAt, not stored, so the two can't disagree.
+        public DateTime PickupDeadline => ReservedAt + PickupWindow;
+
         public DateTime? ClaimedAt { get; set; }
         public DateTime? ReturnedAt { get; set; }
         public DateTime? ExpiredAt { get; set; }
