@@ -7,8 +7,6 @@ using Knjigoteka.Services.Services;
 using Knjigoteka.Services.Utilities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using RabbitMQ.Client;
-using System.Text;
 
 public class LoanService : ILoanService
 {
@@ -16,15 +14,12 @@ public class LoanService : ILoanService
     private readonly IAccountContext _accountContext;
     private readonly IPenaltyPointService _penaltyPointService;
     private readonly IRabbitMQService _rabbitMQ;
-    private readonly RabbitMQ.Client.IModel _channel;
-    private readonly string _queueName = Environment.GetEnvironmentVariable("RABBITMQ_QUEUE") ?? "mailqueue";
     public LoanService(DatabaseContext context, IAccountContext accountContext, IPenaltyPointService penaltyPointService, IRabbitMQService rabbitMQ)
     {
         _context = context;
         _accountContext = accountContext;
         _penaltyPointService = penaltyPointService;
         _rabbitMQ = rabbitMQ;
-        _channel = rabbitMQ.GetChannel();
     }
     public async Task<LoanResponse> CreateAsync(LoanCreate req)
     {
@@ -107,17 +102,8 @@ public class LoanService : ILoanService
 
         foreach (var alert in alerts)
         {
-            var payload = alert.Customer.Email;
-            var body = Encoding.UTF8.GetBytes(payload);
-
-            _channel.BasicPublish(
-                exchange: "",
-                routingKey: _queueName,
-                basicProperties: null,
-                body: body
-            );
-            Console.WriteLine($"[RabbitMQ] Published payload='{payload}' to queue='{_queueName}'");
-            _context.AvailabilityAlerts.Remove(alert);
+            if (_rabbitMQ.Publish(alert.Customer.Email))
+                _context.AvailabilityAlerts.Remove(alert);
         }
 
         await _context.SaveChangesAsync();

@@ -1,15 +1,8 @@
-﻿using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
-using RabbitMQ.Client;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace Knjigoteka.Services.Services
+﻿namespace Knjigoteka.Services.Services
 {
     public interface IRabbitMQService
     {
-        public IModel GetChannel();
+        /// <summary>False when no queue is set up: the message was not sent.</summary>
+        bool Publish(string message);
     }
 }

@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-using Stripe;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -61,12 +60,8 @@ builder.Services.AddScoped<ICityService, CityService>();
 builder.Services.AddScoped<IRatingService, RatingService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddSingleton<IRabbitMQService, RabbitMQService>();
-var stripeSecret =
-    builder.Configuration["Stripe:SecretKey"]
-    ?? Environment.GetEnvironmentVariable("Stripe__SecretKey")
-    ?? throw new InvalidOperationException("Missing Stripe:SecretKey");
-
-StripeConfiguration.ApiKey = stripeSecret;
+// StripeController uses this process-wide key. Without one the API still starts and only card payments fail.
+Stripe.StripeConfiguration.ApiKey = builder.Configuration["Stripe:SecretKey"];
 builder.Services.AddScoped<StripeService>();
 
 
