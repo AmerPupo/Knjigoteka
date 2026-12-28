@@ -34,7 +34,7 @@ docker compose run --build --rm knjigoteka-api reset-data
 
 This **deletes everything in the database**, including registered accounts, and fills it with sample data. Run it as often as you like. The admin is created again from your settings.
 
-If your database was created before the names in the code changed, first run `docker compose down -v`, which deletes it.
+**If your database is from before the private admin**, it still accepts the old passwords that are public in this repository's history. Run the command above once. If it was created before the names in the code changed, first run `docker compose down -v`, which deletes it.
 
 ## Run the tests
 

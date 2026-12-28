@@ -72,6 +72,10 @@ _Avoid_: Banned, disabled
 The login that a customer, employee or admin signs in with: a name, an email address and a password.
 _Avoid_: User
 
+**Demo account**:
+A sample account whose password is published so visitors can look around. Its email and password can't be changed.
+_Avoid_: Test account, guest
+
 **Customer**:
 A person who buys, reserves or borrows books through the mobile app.
 _Avoid_: User, client, member

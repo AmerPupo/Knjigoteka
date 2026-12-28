@@ -12,7 +12,7 @@ namespace Knjigoteka.WebAPI
         public static async Task EnsureAsync(DatabaseContext db, IConfiguration config)
         {
             await AddRolesAsync(db);
-            if (await db.Accounts.AnyAsync(a => a.RoleId == Accounts.Admin && !a.IsDeactivated))
+            if (await db.Accounts.AnyAsync(a => a.RoleId == RoleIds.Admin && !a.IsDeactivated))
                 return;
 
             var admin = FromSettings(config);
@@ -37,7 +37,14 @@ namespace Knjigoteka.WebAPI
                 throw new InvalidOperationException(
                     "The admin account can't be created. Set these in .env: " + string.Join(" and ", wrong) + ".");
 
-            return Accounts.Create(Accounts.Admin, email, "Admin", "Knjigoteka", password);
+            return NewAccount(RoleIds.Admin, email, "Admin", "Knjigoteka", password);
+        }
+
+        internal static Account NewAccount(int roleId, string email, string first, string last, string password, bool isDemo = false)
+        {
+            var account = new Account { Email = email, FirstName = first, LastName = last, RoleId = roleId, IsDemo = isDemo };
+            account.PasswordHash = new PasswordHasher<Account>().HashPassword(account, password);
+            return account;
         }
 
         public static async Task AddRolesAsync(DatabaseContext db)
@@ -45,21 +52,14 @@ namespace Knjigoteka.WebAPI
             if (await db.Roles.AnyAsync())
                 return;
 
-            // The order matters: it gives the ids in Accounts.
+            // The order matters: it gives the ids in RoleIds.
             db.Roles.AddRange(new Role { Name = "Admin" }, new Role { Name = "Employee" }, new Role { Name = "Customer" });
             await db.SaveChangesAsync();
         }
     }
 
-    internal static class Accounts
+    internal static class RoleIds
     {
         public const int Admin = 1, Employee = 2, Customer = 3;
-
-        public static Account Create(int roleId, string email, string first, string last, string password, bool isDemo = false)
-        {
-            var account = new Account { Email = email, FirstName = first, LastName = last, RoleId = roleId, IsDemo = isDemo };
-            account.PasswordHash = new PasswordHasher<Account>().HashPassword(account, password);
-            return account;
-        }
     }
 }

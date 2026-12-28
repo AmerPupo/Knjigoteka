@@ -23,6 +23,7 @@ namespace Knjigoteka.WebAPI
                 .Where(t => t.ClrType != typeof(Role))
                 .Select(t => $"\"{t.GetTableName()}\"")
                 .Distinct());
+            // Built first: table names come from the model and can't be passed as SQL parameters.
             var truncate = "TRUNCATE " + tables;
             await db.Database.ExecuteSqlRawAsync(truncate);
 
@@ -36,10 +37,10 @@ namespace Knjigoteka.WebAPI
 
         private static async Task AddAsync(DatabaseContext db, IWebHostEnvironment env)
         {
-            var demoCustomer = Accounts.Create(Accounts.Customer, "demo.customer@knjigoteka.local", "Demo", "Customer", DemoCustomerPassword, isDemo: true);
-            var demoEmployee = Accounts.Create(Accounts.Employee, "demo.employee@knjigoteka.local", "Demo", "Employee", DemoEmployeePassword, isDemo: true);
+            var demoCustomer = FirstAdmin.NewAccount(RoleIds.Customer, "demo.customer@knjigoteka.local", "Demo", "Customer", DemoCustomerPassword, isDemo: true);
+            var demoEmployee = FirstAdmin.NewAccount(RoleIds.Employee, "demo.employee@knjigoteka.local", "Demo", "Employee", DemoEmployeePassword, isDemo: true);
             // Nobody logs in as Ana, so nobody knows the password.
-            var ana = Accounts.Create(Accounts.Customer, "ana@knjigoteka.local", "Ana", "Reader", Guid.NewGuid().ToString());
+            var ana = FirstAdmin.NewAccount(RoleIds.Customer, "ana@knjigoteka.local", "Ana", "Reader", Guid.NewGuid().ToString());
             db.Accounts.AddRange(demoEmployee, demoCustomer, ana);
             await db.SaveChangesAsync();
 
@@ -69,69 +70,69 @@ namespace Knjigoteka.WebAPI
 
             var novel = genres[0];
             var bosnian = languages[0];
-        Book[] books =
-[
-            new Book {
-                Title = "Derviš i smrt",
-                Author = "Meša Selimović",
-                GenreId = novel.Id,
-                LanguageId = bosnian.Id,
-                ISBN = "9789958002341",
-                Year = 1966,
-                Price = 21,
-                WarehouseStock = 14,
-                ShortDescription = "A cult novel and philosophical drama.",
-                BookImage = Cover(env, "dervis.jpg")
-            },
-            new Book {
-                Title = "Na Drini ćuprija",
-                Author = "Ivo Andrić",
-                GenreId = novel.Id,
-                LanguageId = bosnian.Id,
-                ISBN = "9789958001234",
-                Year = 1945,
-                Price = 19,
-                WarehouseStock = 10,
-                ShortDescription = "An epic about a bridge and a town.",
-                BookImage = Cover(env, "cuprija.jpg")
-            },
-            new Book {
-                Title = "Prokleta avlija",
-                Author = "Ivo Andrić",
-                GenreId = novel.Id,
-                LanguageId = bosnian.Id,
-                ISBN = "9789958004321",
-                Year = 1954,
-                Price = 18,
-                WarehouseStock = 7,
-                ShortDescription = "A novel about prison and guilt.",
-                BookImage = Cover(env, "avlija.jpg")
-            },
-            new Book {
-                Title = "The Great Gatsby",
-                Author = "F. Scott Fitzgerald",
-                GenreId = novel.Id,
-                LanguageId = bosnian.Id,
-                ISBN = "9780743273565",
-                Year = 1925,
-                Price = 25,
-                WarehouseStock = 12,
-                ShortDescription = "A cult novel about wealth and ruin in the Jazz Age.",
-                BookImage = Cover(env, "gatsby.jpg")
-            },
-            new Book {
-                Title = "1984",
-                Author = "George Orwell",
-                GenreId = novel.Id,
-                LanguageId = bosnian.Id,
-                ISBN = "9780451524935",
-                Year = 1949,
-                Price = 20,
-                WarehouseStock = 16,
-                ShortDescription = "A dystopian novel about totalitarian control and the loss of freedom.",
-                BookImage = Cover(env, "1984.jpg")
-            }
-];
+                    Book[] books =
+            [
+                        new Book {
+                            Title = "Derviš i smrt",
+                            Author = "Meša Selimović",
+                            GenreId = novel.Id,
+                            LanguageId = bosnian.Id,
+                            ISBN = "9789958002341",
+                            Year = 1966,
+                            Price = 21,
+                            WarehouseStock = 14,
+                            ShortDescription = "A cult novel and philosophical drama.",
+                            BookImage = Cover(env, "dervis.jpg")
+                        },
+                        new Book {
+                            Title = "Na Drini ćuprija",
+                            Author = "Ivo Andrić",
+                            GenreId = novel.Id,
+                            LanguageId = bosnian.Id,
+                            ISBN = "9789958001234",
+                            Year = 1945,
+                            Price = 19,
+                            WarehouseStock = 10,
+                            ShortDescription = "An epic about a bridge and a town.",
+                            BookImage = Cover(env, "cuprija.jpg")
+                        },
+                        new Book {
+                            Title = "Prokleta avlija",
+                            Author = "Ivo Andrić",
+                            GenreId = novel.Id,
+                            LanguageId = bosnian.Id,
+                            ISBN = "9789958004321",
+                            Year = 1954,
+                            Price = 18,
+                            WarehouseStock = 7,
+                            ShortDescription = "A novel about prison and guilt.",
+                            BookImage = Cover(env, "avlija.jpg")
+                        },
+                        new Book {
+                            Title = "The Great Gatsby",
+                            Author = "F. Scott Fitzgerald",
+                            GenreId = novel.Id,
+                            LanguageId = bosnian.Id,
+                            ISBN = "9780743273565",
+                            Year = 1925,
+                            Price = 25,
+                            WarehouseStock = 12,
+                            ShortDescription = "A cult novel about wealth and ruin in the Jazz Age.",
+                            BookImage = Cover(env, "gatsby.jpg")
+                        },
+                        new Book {
+                            Title = "1984",
+                            Author = "George Orwell",
+                            GenreId = novel.Id,
+                            LanguageId = bosnian.Id,
+                            ISBN = "9780451524935",
+                            Year = 1949,
+                            Price = 20,
+                            WarehouseStock = 16,
+                            ShortDescription = "A dystopian novel about totalitarian control and the loss of freedom.",
+                            BookImage = Cover(env, "1984.jpg")
+                        }
+            ];
             db.Books.AddRange(books);
             await db.SaveChangesAsync();
 
