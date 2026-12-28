@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Knjigoteka.Model.Entities;
 using Npgsql;
 
@@ -8,9 +9,6 @@ namespace Knjigoteka.Tests;
 [Collection(ApiCollection.Name)]
 public class StockTests(ApiFixture api)
 {
-    // Races are run over several books, so that one lucky ordering of the two calls can't pass the test.
-    private const int Rounds = 10;
-
     [Theory]
     [InlineData("Books", "WarehouseStock")]
     [InlineData("BookBranches", "CopiesForSale")]
@@ -21,6 +19,20 @@ public class StockTests(ApiFixture api)
             () => api.RunSql($"""UPDATE "{table}" SET "{column}" = -1"""));
 
         Assert.Equal(PostgresErrorCodes.CheckViolation, refused.SqlState);
+    }
+
+    [Fact]
+    public async Task A_book_with_a_negative_warehouse_stock_is_refused_with_a_reason()
+    {
+        var admin = await api.Admin();
+        var id = await api.NewBook(warehouseStock: 1);
+        var book = (await admin.Json($"/api/Books/{id}")).Deserialize<Dictionary<string, object>>()!;
+        book["bookImage"] = "";
+        book["warehouseStock"] = -1;
+
+        Assert.Equal(HttpStatusCode.BadRequest, await admin.Status(HttpMethod.Post, "/api/Books", book));
+        Assert.Equal(HttpStatusCode.BadRequest, await admin.Status(HttpMethod.Put, $"/api/Books/{id}", book));
+        Assert.Equal(1, await InWarehouse(admin, id));
     }
 
     [Fact]
@@ -47,7 +59,7 @@ public class StockTests(ApiFixture api)
         var admin = await api.Admin();
         var employee = await api.Employee();
 
-        for (var round = 0; round < Rounds; round++)
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
         {
             var book = await api.NewBook(warehouseStock: 3);
             var requests = new[] { await Request(employee, book, 2), await Request(employee, book, 2) };
@@ -67,7 +79,7 @@ public class StockTests(ApiFixture api)
         var admin = await api.Admin();
         var employee = await api.Employee();
 
-        for (var round = 0; round < Rounds; round++)
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
         {
             var book = await api.NewBook(warehouseStock: 3);
             var request = await Request(employee, book, 2);
@@ -92,10 +104,10 @@ public class StockTests(ApiFixture api)
         var book = await api.NewBook(warehouseStock: 7);
 
         await api.Restock(employee, book, copiesForSale: 3, libraryCopies: 2); // the branch's first copies
-        Assert.Equal((3, 2), await AtBranch(employee, home, book));
+        Assert.Equal((3, 2), await employee.Stock(home, book));
 
         await api.Restock(employee, book, copiesForSale: 1, libraryCopies: 1); // added to what is there
-        Assert.Equal((4, 3), await AtBranch(employee, home, book));
+        Assert.Equal((4, 3), await employee.Stock(home, book));
     }
 
     [Fact]
@@ -111,7 +123,7 @@ public class StockTests(ApiFixture api)
         var status = await Receive(employee, book, copiesForSale: 2, libraryCopies: -1);
 
         Assert.Equal(HttpStatusCode.BadRequest, status);
-        Assert.Equal((0, 2), await AtBranch(employee, home, book));
+        Assert.Equal((0, 2), await employee.Stock(home, book));
     }
 
     [Fact]
@@ -122,7 +134,7 @@ public class StockTests(ApiFixture api)
         var first = await api.Employee();
         var second = (await api.NewEmployee(home)).App;
 
-        for (var round = 0; round < Rounds; round++)
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
         {
             var book = await api.NewBook(warehouseStock: 3);
             await api.Restock(first, book, copiesForSale: 1);
@@ -132,7 +144,7 @@ public class StockTests(ApiFixture api)
                 .Select(app => Receive(app, book, copiesForSale: 1, libraryCopies: 1)));
 
             Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses.Order());
-            Assert.Equal((2, 1), await AtBranch(first, home, book));
+            Assert.Equal((2, 1), await first.Stock(home, book));
         }
     }
 
@@ -152,12 +164,6 @@ public class StockTests(ApiFixture api)
 
     private static Task<HttpStatusCode> Receive(HttpClient employee, int bookId, int copiesForSale, int libraryCopies) =>
         employee.Status(HttpMethod.Put, "/api/branches/inventory", new { bookId, copiesForSale, libraryCopies });
-
-    private static async Task<(int ForSale, int Library)> AtBranch(HttpClient app, int branchId, int bookId)
-    {
-        var stock = Assert.Single(await app.Items($"/api/branches/inventory?branchId={branchId}&bookId={bookId}"));
-        return (stock.Number("copiesForSale"), stock.Number("libraryCopies"));
-    }
 
     private static async Task<int> Request(HttpClient employee, int bookId, int quantityRequested) =>
         (await employee.Create("/api/RestockRequests", new { bookId, quantityRequested })).Number();

@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 
 namespace Knjigoteka.Tests;
@@ -21,8 +21,8 @@ public class SaleTests(ApiFixture api)
             Sale((plenty, 1), (scarce, 2)));
 
         Assert.Equal(HttpStatusCode.BadRequest, status);
-        Assert.Equal(2, await ForSale(employee, home, plenty));
-        Assert.Equal(1, await ForSale(employee, home, scarce));
+        Assert.Equal(2, (await employee.Stock(home, plenty)).ForSale);
+        Assert.Equal(1, (await employee.Stock(home, scarce)).ForSale);
         Assert.Equal(salesBefore, (await employee.Items("/api/Sale")).Count);
     }
 
@@ -33,8 +33,7 @@ public class SaleTests(ApiFixture api)
         var first = await api.Employee();
         var second = (await api.NewEmployee(home)).App;
 
-        // Several books, so that one lucky ordering of the two calls can't pass the test.
-        for (var round = 0; round < 10; round++)
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
         {
             var book = await api.NewBook(warehouseStock: 1);
             await api.Restock(first, book, copiesForSale: 1);
@@ -43,7 +42,7 @@ public class SaleTests(ApiFixture api)
                 .Select(app => app.Status(HttpMethod.Post, "/api/Sale", Sale((book, 1)))));
 
             Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses.Order());
-            Assert.Equal(0, await ForSale(first, home, book));
+            Assert.Equal(0, (await first.Stock(home, book)).ForSale);
         }
     }
 
@@ -69,13 +68,29 @@ public class SaleTests(ApiFixture api)
         Assert.Equal(soldAway, await SoldAt(admin, away));
     }
 
+    [Fact]
+    public async Task Deleting_a_branch_does_not_delete_its_sales()
+    {
+        var admin = await api.Admin();
+        var cityId = (await admin.Items("/api/City"))[0].Number();
+        var branch = (await admin.Create("/api/Branches", new
+        {
+            name = $"Branch {Guid.NewGuid():N}", cityId, address = "Test 1", phoneNumber = "035-000-000",
+        })).Number();
+        var employee = await api.NewEmployee(branch);
+        var book = await api.NewBook(warehouseStock: 1);
+        await api.Restock(employee.App, book, copiesForSale: 1);
+        var sale = (await employee.App.Create("/api/Sale", Sale((book, 1)))).Number();
+
+        var status = await admin.Status(HttpMethod.Delete, $"/api/Branches/{branch}");
+
+        Assert.NotEqual(HttpStatusCode.NoContent, status);
+        Assert.Contains(await admin.Items($"/api/Sale?branchId={branch}"), s => s.Number() == sale);
+    }
+
     private static async Task<int> SoldAt(HttpClient admin, int branchId) =>
         (await admin.Create($"/api/Branches/{branchId}/report", new { })).Number("totalSold");
 
     private static object Sale(params (int BookId, int Quantity)[] items) =>
         new { items = items.Select(i => new { bookId = i.BookId, quantity = i.Quantity }) };
-
-    private static async Task<int> ForSale(HttpClient app, int branchId, int bookId) =>
-        Assert.Single(await app.Items($"/api/branches/inventory?branchId={branchId}&bookId={bookId}"))
-            .Number("copiesForSale");
 }

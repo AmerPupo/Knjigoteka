@@ -112,6 +112,8 @@ namespace Knjigoteka.Services.Services
             if (request.LibraryCopies + request.CopiesForSale != restockRequest.QuantityRequested)
                 throw new InvalidOperationException($"You must enter exactly {restockRequest.QuantityRequested} copies.");
 
+            var shelf = _context.BookBranches.Where(x => x.BranchId == branchId && x.BookId == request.BookId);
+
             // All or nothing: the request is received only if its copies reach the branch.
             await using (var transaction = await _context.Database.BeginTransactionAsync())
             {
@@ -123,8 +125,7 @@ namespace Knjigoteka.Services.Services
                     throw new InvalidOperationException("These copies have already been received.");
 
                 // Added by the database to what is there now, so a sale at the same moment isn't overwritten.
-                var added = await _context.BookBranches
-                    .Where(x => x.BranchId == branchId && x.BookId == request.BookId)
+                var added = await shelf
                     .ExecuteUpdateAsync(set => set
                         .SetProperty(x => x.LibraryCopies, x => x.LibraryCopies + request.LibraryCopies)
                         .SetProperty(x => x.CopiesForSale, x => x.CopiesForSale + request.CopiesForSale)
@@ -146,8 +147,7 @@ namespace Knjigoteka.Services.Services
                 await transaction.CommitAsync();
             }
 
-            if (await _context.BookBranches.AnyAsync(x => x.BranchId == branchId && x.BookId == request.BookId
-                    && x.LibraryCopies > 0 && x.CopiesForSale > 0))
+            if (await shelf.AnyAsync(x => x.LibraryCopies > 0 && x.CopiesForSale > 0))
             {
                 var alerts = await _context.AvailabilityAlerts
                     .Where(a => a.BookId == request.BookId && a.BranchId == branchId)

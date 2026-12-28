@@ -31,5 +31,15 @@ public static class ApiCalls
         return (await app.SendAsync(request)).StatusCode;
     }
 
+    /// <summary>A branch's copies of one book.</summary>
+    public static async Task<(int ForSale, int Library)> Stock(this HttpClient app, int branchId, int bookId)
+    {
+        var stock = Assert.Single(await app.Items($"/api/branches/inventory?branchId={branchId}&bookId={bookId}"));
+        return (stock.Number("copiesForSale"), stock.Number("libraryCopies"));
+    }
+
+    /// <summary>Races are run over several books, so that one lucky ordering of two calls can't pass the test.</summary>
+    public const int RaceRounds = 10;
+
     public static int Number(this JsonElement record, string property = "id") => record.GetProperty(property).GetInt32();
 }

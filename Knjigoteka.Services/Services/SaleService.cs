@@ -39,15 +39,14 @@ public class SaleService : ISaleService
         // Always in the same order, so two sales of the same books can't wait for each other forever.
         foreach (var item in request.Items.OrderBy(i => i.BookId))
         {
+            var shelf = _db.BookBranches.Where(b => b.BranchId == branchId && b.BookId == item.BookId);
+
             // The database checks and takes in one step, so the last copy can't be sold twice.
-            var taken = await _db.BookBranches
-                .Where(b => b.BranchId == branchId && b.BookId == item.BookId && b.CopiesForSale >= item.Quantity)
+            var taken = await shelf
+                .Where(b => b.CopiesForSale >= item.Quantity)
                 .ExecuteUpdateAsync(set => set.SetProperty(b => b.CopiesForSale, b => b.CopiesForSale - item.Quantity));
 
-            var stock = await _db.BookBranches
-                .AsNoTracking()
-                .Include(b => b.Book)
-                .FirstOrDefaultAsync(b => b.BranchId == branchId && b.BookId == item.BookId)
+            var stock = await shelf.AsNoTracking().Include(b => b.Book).FirstOrDefaultAsync()
                 ?? throw new Exception($"Book (id={item.BookId}) is not available at this branch.");
 
             if (taken == 0)

@@ -14,6 +14,7 @@ namespace Knjigoteka.Model.Requests
         public int LanguageId { get; set; }
         public string ISBN { get; set; } = null!;
         public int Year { get; set; }
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
         public int WarehouseStock { get; set; }
         public string ShortDescription { get; set; } = null!;
         public decimal Price { get; set; }

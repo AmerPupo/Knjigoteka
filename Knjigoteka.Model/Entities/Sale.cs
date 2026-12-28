@@ -18,9 +18,8 @@ namespace Knjigoteka.Model.Entities
         /// <summary>Saved with the sale: the employee may move to another branch later.</summary>
         [Required]
         public int BranchId { get; set; }
-
         [Required]
-        public DateTime SaleDate{ get; set; } = DateTime.UtcNow;
+        public DateTime SaleDate { get; set; } = DateTime.UtcNow;
         [Required]
         [Precision(18, 2)]
         public decimal TotalAmount { get; set; }
