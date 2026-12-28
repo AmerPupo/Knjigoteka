@@ -46,6 +46,9 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<bool>("IsDeactivated")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsDemo")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(100)

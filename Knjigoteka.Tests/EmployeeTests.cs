@@ -11,7 +11,7 @@ public class EmployeeTests(ApiFixture api)
     {
         var admin = await api.Admin();
 
-        var found = await admin.GetFromJsonAsync<JsonElement>("/api/Employee?nameFTS=EMIR%20employee");
+        var found = await admin.GetFromJsonAsync<JsonElement>("/api/Employee?nameFTS=DEMO%20employee");
 
         Assert.Equal(1, found.GetProperty("items").GetArrayLength());
     }

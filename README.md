@@ -12,6 +12,7 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 1. Copy `.env.example` to `.env` and fill in the empty values.
    - `POSTGRES_PASSWORD`, `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD`: choose any. Use letters and numbers.
+   - `Admin__Email` and `Admin__Password`: your own admin login. Keep it private. The password needs at least 8 characters, with upper and lower case, a number and a symbol (not `$`, `#` or quotes).
    - `Jwt__Key`: any text of at least 32 characters.
    - `SMTP_USERNAME` and `SMTP_PASSWORD`: only needed for emails to be sent.
    - `Stripe__SecretKey` and `Stripe__PublishableKey`: only needed for card payments.
@@ -23,9 +24,17 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 3. The API is at http://localhost:7031, and http://localhost:7031/swagger lists everything it can do.
 
-The first start creates the database and fills it with sample data.
+The first start creates the database and your admin. Changing the two admin settings later doesn't change that account.
 
-To start again from an empty database, run `docker compose down -v` and then step 2. This deletes everything you have added. You have to do this once if your database was created before the names in the code changed.
+## Sample data
+
+```bash
+docker compose run --build --rm knjigoteka-api reset-data
+```
+
+This **deletes everything in the database**, including registered accounts, and fills it with sample data. Run it as often as you like. The admin is created again from your settings.
+
+**If your database is from before the private admin**, it still accepts the old passwords that are public in this repository's history. Run the command above once. If it was created before the names in the code changed, first run `docker compose down -v`, which deletes it.
 
 ## Run the tests
 
@@ -53,13 +62,14 @@ In `Knjigoteka.UI/knjigoteka_mobile`, with an Android emulator running:
 flutter run
 ```
 
-## Test accounts
+## Demo accounts
+
+The sample data includes these two. Their email and password can't be changed.
 
 | Role | Email | Password | App |
 |---|---|---|---|
-| Admin | admin@knjigoteka.local | Admin123! | desktop |
-| Employee | employee@knjigoteka.local | Employee123! | desktop |
-| Customer | ana@knjigoteka.local | Ana123! | mobile |
+| Employee | demo.employee@knjigoteka.local | DemoEmployee1! | desktop |
+| Customer | demo.customer@knjigoteka.local | DemoCustomer1! | mobile |
 
 ## Stripe test card
 

@@ -123,8 +123,6 @@ public class EndpointRuleTests(ApiFixture api)
 
         ["POST api/Stripe/create-payment-intent"] = Who.LoggedIn,
         ["POST api/Stripe/create-checkout-session"] = Who.LoggedIn,
-
-        ["POST Seed/init"] = Who.Admin,
     };
 
     [Fact]

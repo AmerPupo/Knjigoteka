@@ -49,8 +49,7 @@ public class OwnRecordTests(ApiFixture api)
     [Fact]
     public async Task A_customer_reads_only_their_own_penalty_points()
     {
-        var owner = api.NewClient();
-        await ApiFixture.LogIn(owner, "pupo@knjigoteka.local", "Pupo123!"); // sample data gives this customer a point
+        var owner = await api.DemoCustomer(); // sample data gives this customer a point
         var url = $"/api/penalty-points/{(await owner.Json("/api/Account/me")).Number()}";
         var other = await api.NewCustomerClient();
         var admin = await api.Admin();
