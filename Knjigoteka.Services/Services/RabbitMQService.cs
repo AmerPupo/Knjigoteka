@@ -1,18 +1,24 @@
-﻿using RabbitMQ.Client;
+﻿using System.Text;
+using Microsoft.Extensions.Configuration;
+using RabbitMQ.Client;
 using Knjigoteka.Services.Interfaces;
 
 namespace Knjigoteka.Services.Services
 {
     public class RabbitMQService : IRabbitMQService, IDisposable
     {
-        private readonly ConnectionFactory _factory;
+        private readonly ConnectionFactory? _factory;
         private IConnection? _connection;
         private bool _disposed = false;
-        private readonly RabbitMQ.Client.IModel channel;
+        private readonly RabbitMQ.Client.IModel? channel;
+        private readonly string _queueName = Environment.GetEnvironmentVariable("RABBITMQ_QUEUE") ?? "mailqueue";
 
-        public RabbitMQService()
+        public RabbitMQService(IConfiguration configuration)
         {
-            var host = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? "localhost";
+            var host = configuration["RABBITMQ_HOST"];
+            if (string.IsNullOrEmpty(host))
+                return; // no queue here: the online API has none until QStash (#15)
+
             var username = Environment.GetEnvironmentVariable("RABBITMQ_USERNAME") ?? "guest";
             var password = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? "guest";
             var port = int.TryParse(Environment.GetEnvironmentVariable("RABBITMQ_PORT"), out var p) ? p : 5672;
@@ -48,17 +54,28 @@ namespace Knjigoteka.Services.Services
             }
 
             channel = _connection!.CreateModel();
-            var queueName = Environment.GetEnvironmentVariable("RABBITMQ_QUEUE") ?? "mailqueue";
 
             channel.QueueDeclare(
-                queue: queueName,
+                queue: _queueName,
                 durable: false,
                 exclusive: false,
                 autoDelete: false,
                 arguments: null);
         }
 
-        public RabbitMQ.Client.IModel GetChannel() => channel;
+        public bool Publish(string message)
+        {
+            if (channel == null)
+                return false;
+
+            channel.BasicPublish(
+                exchange: "",
+                routingKey: _queueName,
+                basicProperties: null,
+                body: Encoding.UTF8.GetBytes(message));
+            Console.WriteLine($"[RabbitMQ] Published payload='{message}' to queue='{_queueName}'");
+            return true;
+        }
 
 
         public void Dispose()

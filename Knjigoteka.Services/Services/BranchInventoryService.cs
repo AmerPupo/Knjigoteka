@@ -7,9 +7,7 @@ using Knjigoteka.Model.SearchObjects;
 using Knjigoteka.Services.Database;
 using Knjigoteka.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using RabbitMQ.Client;
 using System.Net;
-using System.Text;
 
 namespace Knjigoteka.Services.Services
 {
@@ -17,14 +15,11 @@ namespace Knjigoteka.Services.Services
     {
         private readonly DatabaseContext _context;
         private readonly IRabbitMQService _rabbitMQ;
-        private readonly RabbitMQ.Client.IModel _channel;
-        private readonly string _queueName = Environment.GetEnvironmentVariable("RABBITMQ_QUEUE") ?? "mailqueue";
 
         public BranchInventoryService(DatabaseContext context, IRabbitMQService rabbitMQ)
         {
             _context = context;
             _rabbitMQ = rabbitMQ;
-            _channel = rabbitMQ.GetChannel();
         }
 
         public async Task<PagedResult<BranchInventoryResponse>> GetAsync(BranchInventorySearchObject search)
@@ -155,18 +150,8 @@ namespace Knjigoteka.Services.Services
                 foreach (var alert in alerts)
                 {
                     var payload = alert.Customer?.Email ?? "";
-                    if (!string.IsNullOrEmpty(payload))
-                    {
-                        var body = Encoding.UTF8.GetBytes(payload);
-
-                        _channel.BasicPublish(
-                            exchange: "",
-                            routingKey: _queueName,
-                            basicProperties: null,
-                            body: body
-                        );
-                        Console.WriteLine($"[RabbitMQ] Published payload='{payload}' to queue='{_queueName}'");
-                    }
+                    if (!string.IsNullOrEmpty(payload) && !_rabbitMQ.Publish(payload))
+                        continue;
                     _context.AvailabilityAlerts.Remove(alert);
                 }
 

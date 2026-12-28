@@ -1,14 +1,13 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Reflection;
 using System.Text.Json;
 using Knjigoteka.Services.Database;
 using Knjigoteka.Services.Services;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using RabbitMQ.Client;
 using Testcontainers.PostgreSql;
 
 namespace Knjigoteka.Tests;
@@ -28,6 +27,9 @@ public class ApiFixture : IAsyncLifetime
     /// <summary>Off for a test that wants to see an empty database, or a start that fails.</summary>
     public bool WithSampleData { get; init; } = true;
 
+    /// <summary>Off for a test of the API with no queue set up.</summary>
+    public bool WithQueue { get; init; } = true;
+
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
@@ -44,8 +46,11 @@ public class ApiFixture : IAsyncLifetime
         if (WithSampleData)
             await ResetData();
 
+        // With no queue the real service runs on empty settings, so a developer's .env can't give it one.
         _api = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
-            host.ConfigureTestServices(services => services.AddSingleton<IRabbitMQService, NoQueue>()));
+            host.ConfigureTestServices(services => services.AddSingleton<IRabbitMQService>(WithQueue
+                ? new FakeQueue()
+                : new RabbitMQService(new ConfigurationBuilder().Build()))));
     }
 
     /// <summary>The owner's command, run the way the container runs it.</summary>
@@ -152,15 +157,10 @@ public class ApiFixture : IAsyncLifetime
 
 public record TestEmployee(HttpClient App, string Email, int AccountId, int EmployeeId);
 
-/// <summary>The queue is faked: messages go nowhere.</summary>
-public class NoQueue : IRabbitMQService
+/// <summary>The queue is faked: every message is taken and goes nowhere.</summary>
+public class FakeQueue : IRabbitMQService
 {
-    public IModel GetChannel() => DispatchProxy.Create<IModel, Ignore>();
-}
-
-public class Ignore : DispatchProxy
-{
-    protected override object? Invoke(MethodInfo? method, object?[]? args) => null;
+    public bool Publish(string message) => true;
 }
 
 [CollectionDefinition(Name)]

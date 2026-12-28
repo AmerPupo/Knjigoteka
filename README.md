@@ -46,6 +46,56 @@ dotnet test
 
 The tests start their own temporary Postgres and remove it afterwards. They don't touch your data and don't need `.env`. GitHub runs them on every pull request.
 
+## Put it online
+
+The online API is the same `Dockerfile`, run by Vercel, with its data in Postgres on Neon.
+
+**To deploy a new version, merge into `main`.** Vercel builds the image and switches to it.
+
+### Set up once
+
+1. In [Neon](https://neon.com), create a project with Postgres 17 in Frankfurt (`eu-central-1`). In its SQL editor run:
+
+   ```sql
+   CREATE DATABASE knjigoteka LOCALE_PROVIDER icu ICU_LOCALE 'en-US' TEMPLATE template0;
+   ```
+
+   The database Neon makes by itself sorts Č, Š and Ž after Z.
+
+2. From Neon's connection details, write the connection string in this form. Use the **direct** host, without `-pooler` in its name:
+
+   ```
+   Host=...;Database=knjigoteka;Username=...;Password=...;SSL Mode=VerifyFull
+   ```
+
+3. Fill the database from your PC. Put these lines in a file called `neon.env`, without quotes:
+
+   ```
+   ConnectionStrings__DefaultConnection=Host=...
+   Admin__Email=...
+   Admin__Password=...
+   ```
+
+   Run this, then **delete `neon.env`**. On a new database one `fail:` line about `__EFMigrationsHistory` is expected. Running it again later **deletes everything** online and starts from the sample data.
+
+   ```bash
+   docker build -t knjigoteka-api .
+   docker run --rm --env-file neon.env knjigoteka-api reset-data
+   ```
+
+4. In [Vercel](https://vercel.com), import this repository (it should pick the **Container** preset). In Settings → Environment Variables add these for **Production only**, so that a branch that isn't merged can never reach the real database. Then redeploy.
+
+   | Name | Value |
+   |---|---|
+   | `ConnectionStrings__DefaultConnection` | the connection string from step 2 |
+   | `Jwt__Key` | a new random text of at least 32 characters, not the one in your `.env` |
+   | `Admin__Email`, `Admin__Password` | your admin login, as in step 3 |
+   | `PORT` | `8080` |
+
+`vercel.json` puts the API in Frankfurt, next to the database.
+
+The online API has no queue until the [email service](https://github.com/AmerPupo/Knjigoteka/issues/15) is built: no emails are sent, and availability alerts stay waiting. Card payments also need `Stripe__SecretKey`.
+
 ## Apps
 
 To run the old apps you need Flutter. Copy `Knjigoteka.UI/knjigoteka_mobile/.env.example` to `.env` in the same folder and fill it in.
