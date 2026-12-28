@@ -92,17 +92,14 @@ namespace Knjigoteka.Services.Services
 
         public async Task UpsertAsync(int branchId, BranchInventoryUpsert request)
         {
-            var book = await _context.Books
-                .Include(b => b.BookBranches)
-                .FirstOrDefaultAsync(b => b.Id == request.BookId)
-                ?? throw new KeyNotFoundException("Book not found.");
+            if (request.LibraryCopies < 0 || request.CopiesForSale < 0)
+                throw new InvalidOperationException("The number of copies can't be negative.");
 
-            var bb = await _context.BookBranches
-                .Include(b => b.Branch)
-                .FirstOrDefaultAsync(x => x.BranchId == branchId && x.BookId == request.BookId)
-                ;
+            if (!await _context.Books.AnyAsync(b => b.Id == request.BookId))
+                throw new KeyNotFoundException("Book not found.");
 
             var restockRequest = await _context.RestockRequests
+                .AsNoTracking()
                 .Where(r => r.BranchId == branchId
                          && r.BookId == request.BookId
                          && r.Status == RestockRequestStatus.Approved)
@@ -112,35 +109,45 @@ namespace Knjigoteka.Services.Services
             if (restockRequest == null)
                 throw new InvalidOperationException("There is no approved restock request for this book.");
 
-            int totalAdd = (request.LibraryCopies > 0 ? request.LibraryCopies : 0)
-                         + (request.CopiesForSale > 0 ? request.CopiesForSale : 0);
-
-            if (totalAdd != restockRequest.QuantityRequested)
+            if (request.LibraryCopies + request.CopiesForSale != restockRequest.QuantityRequested)
                 throw new InvalidOperationException($"You must enter exactly {restockRequest.QuantityRequested} copies.");
 
-            if (bb == null)
+            // All or nothing: the request is received only if its copies reach the branch.
+            await using (var transaction = await _context.Database.BeginTransactionAsync())
             {
-                bb = new BookBranch
+                // Marked only if still approved, so two receipts at once can't add the copies twice.
+                var marked = await _context.RestockRequests
+                    .Where(r => r.Id == restockRequest.Id && r.Status == RestockRequestStatus.Approved)
+                    .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, RestockRequestStatus.Received));
+                if (marked == 0)
+                    throw new InvalidOperationException("These copies have already been received.");
+
+                // Added by the database to what is there now, so a sale at the same moment isn't overwritten.
+                var added = await _context.BookBranches
+                    .Where(x => x.BranchId == branchId && x.BookId == request.BookId)
+                    .ExecuteUpdateAsync(set => set
+                        .SetProperty(x => x.LibraryCopies, x => x.LibraryCopies + request.LibraryCopies)
+                        .SetProperty(x => x.CopiesForSale, x => x.CopiesForSale + request.CopiesForSale)
+                        .SetProperty(x => x.SupportsLoans, x => x.SupportsLoans || request.LibraryCopies > 0));
+
+                if (added == 0)
                 {
-                    BranchId = branchId,
-                    BookId = request.BookId,
-                    SupportsLoans = request.LibraryCopies > 0,
-                    LibraryCopies = request.LibraryCopies,
-                    CopiesForSale = request.CopiesForSale
-                };
-                _context.BookBranches.Add(bb);
-            }
-            else
-            {
-                bb.LibraryCopies += request.LibraryCopies;
-                bb.CopiesForSale += request.CopiesForSale;
-                if (request.LibraryCopies > 0)
-                    bb.SupportsLoans = true;
+                    _context.BookBranches.Add(new BookBranch
+                    {
+                        BranchId = branchId,
+                        BookId = request.BookId,
+                        SupportsLoans = request.LibraryCopies > 0,
+                        LibraryCopies = request.LibraryCopies,
+                        CopiesForSale = request.CopiesForSale
+                    });
+                    await _context.SaveChangesAsync();
+                }
+
+                await transaction.CommitAsync();
             }
 
-            restockRequest.Status = RestockRequestStatus.Received;
-            await _context.SaveChangesAsync();
-            if (bb.LibraryCopies > 0 && bb.CopiesForSale > 0)
+            if (await _context.BookBranches.AnyAsync(x => x.BranchId == branchId && x.BookId == request.BookId
+                    && x.LibraryCopies > 0 && x.CopiesForSale > 0))
             {
                 var alerts = await _context.AvailabilityAlerts
                     .Where(a => a.BookId == request.BookId && a.BranchId == branchId)

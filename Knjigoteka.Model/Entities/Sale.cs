@@ -15,8 +15,12 @@ namespace Knjigoteka.Model.Entities
         public int Id { get; set; }
         [Required]
         public int EmployeeId { get; set; }
+        /// <summary>Saved with the sale: the employee may move to another branch later.</summary>
         [Required]
-        public DateTime SaleDate { get; set; } = DateTime.UtcNow;
+        public int BranchId { get; set; }
+
+        [Required]
+        public DateTime SaleDate{ get; set; } = DateTime.UtcNow;
         [Required]
         [Precision(18, 2)]
         public decimal TotalAmount { get; set; }
@@ -24,6 +28,8 @@ namespace Knjigoteka.Model.Entities
 
         [ForeignKey(nameof(EmployeeId))]
         public Employee Employee { get; set; } = null!;
+        [ForeignKey(nameof(BranchId))]
+        public Branch Branch { get; set; } = null!;
 
     }
 

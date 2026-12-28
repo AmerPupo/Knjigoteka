@@ -167,6 +167,8 @@ namespace Knjigoteka.Services.Migrations
                             t.HasCheckConstraint("CK_Book_Author_Length", "char_length(\"Author\") <= 150");
 
                             t.HasCheckConstraint("CK_Book_Title_Length", "char_length(\"Title\") <= 200");
+
+                            t.HasCheckConstraint("CK_Book_WarehouseStock_NotNegative", "\"WarehouseStock\" >= 0");
                         });
                 });
 
@@ -195,7 +197,12 @@ namespace Knjigoteka.Services.Migrations
 
                     b.HasIndex("BranchId");
 
-                    b.ToTable("BookBranches");
+                    b.ToTable("BookBranches", t =>
+                        {
+                            t.HasCheckConstraint("CK_BookBranch_CopiesForSale_NotNegative", "\"CopiesForSale\" >= 0");
+
+                            t.HasCheckConstraint("CK_BookBranch_LibraryCopies_NotNegative", "\"LibraryCopies\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Branch", b =>
@@ -656,6 +663,9 @@ namespace Knjigoteka.Services.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("EmployeeId")
                         .HasColumnType("integer");
 
@@ -667,6 +677,8 @@ namespace Knjigoteka.Services.Migrations
                         .HasColumnType("numeric(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
 
                     b.HasIndex("EmployeeId");
 
@@ -988,11 +1000,19 @@ namespace Knjigoteka.Services.Migrations
 
             modelBuilder.Entity("Knjigoteka.Model.Entities.Sale", b =>
                 {
+                    b.HasOne("Knjigoteka.Model.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Knjigoteka.Model.Entities.Employee", "Employee")
                         .WithMany()
                         .HasForeignKey("EmployeeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Branch");
 
                     b.Navigation("Employee");
                 });
