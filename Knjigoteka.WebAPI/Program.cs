@@ -5,7 +5,7 @@ using Knjigoteka.Services.Database;
 using Knjigoteka.Services.Interfaces;
 using Knjigoteka.Services.Services;
 using Knjigoteka.Services.Utilities;
-using Knjigoteka.WebAPI.Controllers;
+using Knjigoteka.WebAPI;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -151,33 +151,22 @@ builder.Services.AddScoped<IAccountService, AccountService>();
 
 var app = builder.Build();
 
-try
+// Not caught: an API with no database or no admin must not look like it is running.
+using (var scope = app.Services.CreateScope())
 {
-    using var scope = app.Services.CreateScope();
-    var context = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
-    var env = scope.ServiceProvider.GetRequiredService<IWebHostEnvironment>();
+    var db = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
+    await db.Database.MigrateAsync();
 
-    Console.WriteLine("Applying EF Core migrations (if any)...");
-    await context.Database.MigrateAsync();
-
-    // Seeding twice is safe
-    if (!await context.Accounts.AnyAsync())
+    if (args.Contains("reset-data"))
     {
-        Console.WriteLine("Database is empty. Starting data seeding...");
-        var seeder = new SeedController(context, env);
-        await seeder.Init();
-        Console.WriteLine("Data seeding completed successfully.");
+        await SampleData.ResetAsync(db, app.Configuration, app.Environment);
+        Console.WriteLine("The database was emptied and filled with the sample data.");
+        return;
     }
-    else
-    {
-        Console.WriteLine("Database already contains data. Skipping seeding.");
-    }
-}
-catch (Exception ex)
-{
-    Console.WriteLine($"Startup DB step failed (non-fatal): {ex.Message}");
 
+    await FirstAdmin.EnsureAsync(db, app.Configuration);
 }
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

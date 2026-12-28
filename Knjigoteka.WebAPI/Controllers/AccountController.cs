@@ -63,7 +63,14 @@ public class AccountController : ControllerBase
     [HttpPost("edit-profile")]
     public async Task<ActionResult<EditProfileResponse>> EditProfile([FromBody] EditProfileRequest dto)
     {
-        return Ok(await _auth.EditProfileAsync(dto));
+        try
+        {
+            return Ok(await _auth.EditProfileAsync(dto));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
 

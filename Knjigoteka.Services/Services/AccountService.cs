@@ -140,6 +140,9 @@ public class AccountService : IAccountService
         if (account == null)
             throw new UnauthorizedAccessException("Account not found.");
 
+        if (account.IsDemo)
+            throw new ArgumentException("A demo account can't change its password.");
+
         var hasher = new PasswordHasher<Account>();
         var result = hasher.VerifyHashedPassword(account, account.PasswordHash, dto.OldPassword);
         if (result == PasswordVerificationResult.Failed)
@@ -167,6 +170,8 @@ public class AccountService : IAccountService
         if (account == null)
             throw new UnauthorizedAccessException("Account not found.");
 
+        if (account.IsDemo && account.Email != dto.Email)
+            throw new ArgumentException("A demo account can't change its email.");
         if (!ValidationUtils.IsValidEmail(dto.Email))
             throw new Exception("The email address is not valid.");
         if (account.Email != dto.Email)

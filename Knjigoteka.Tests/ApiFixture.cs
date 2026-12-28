@@ -19,6 +19,15 @@ public class ApiFixture : IAsyncLifetime
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17").Build();
     private WebApplicationFactory<Program> _api = null!;
 
+    public const string AdminEmail = "owner@example.com";
+    public const string AdminPassword = "Private-passw0rd!";
+
+    /// <summary>The private setting the first admin is created from.</summary>
+    public string AdminPasswordSetting { get; init; } = AdminPassword;
+
+    /// <summary>Off for a test that wants to see an empty database, or a start that fails.</summary>
+    public bool WithSampleData { get; init; } = true;
+
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
@@ -29,10 +38,19 @@ public class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__Audience", "KnjigotekaClient");
         Environment.SetEnvironmentVariable("Jwt__ExpireMinutes", "60");
         Environment.SetEnvironmentVariable("Stripe__SecretKey", "sk_test_not_a_real_key");
+        Environment.SetEnvironmentVariable("Admin__Email", AdminEmail);
+        Environment.SetEnvironmentVariable("Admin__Password", AdminPasswordSetting);
+
+        if (WithSampleData)
+            await ResetData();
 
         _api = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
             host.ConfigureTestServices(services => services.AddSingleton<IRabbitMQService, NoQueue>()));
     }
+
+    /// <summary>The owner's command, run the way the container runs it.</summary>
+    public static Task ResetData() => Task.Run(() =>
+        typeof(Program).Assembly.EntryPoint!.Invoke(null, [new[] { "reset-data" }]));
 
     /// <summary>Every endpoint the running API answers, as "GET api/Books/{id}".</summary>
     public IEnumerable<string> Endpoints() => _api.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -92,9 +110,17 @@ public class ApiFixture : IAsyncLifetime
         await db.SaveChangesAsync();
     }
 
-    public Task<HttpClient> Admin() => ClientFor("admin@knjigoteka.local", "Admin123!");
+    public Task<HttpClient> Admin() => ClientFor(AdminEmail, AdminPassword);
 
-    public Task<HttpClient> Employee() => ClientFor("employee@knjigoteka.local", "Employee123!");
+    public Task<HttpClient> Employee() => ClientFor(DemoEmployeeEmail, DemoEmployeePassword);
+
+    // Published in the README.
+    public const string DemoEmployeeEmail = "demo.employee@knjigoteka.local";
+    public const string DemoEmployeePassword = "DemoEmployee1!";
+    public const string DemoCustomerEmail = "demo.customer@knjigoteka.local";
+    public const string DemoCustomerPassword = "DemoCustomer1!";
+
+    public Task<HttpClient> DemoCustomer() => ClientFor(DemoCustomerEmail, DemoCustomerPassword);
 
     private async Task<HttpClient> ClientFor(string email, string password)
     {

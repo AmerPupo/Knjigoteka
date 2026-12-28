@@ -26,6 +26,9 @@ namespace Knjigoteka.Model.Entities
         public int TokenVersion { get; set; }
         public bool IsDeactivated { get; set; }
 
+        // Its password is published, so its email and password can't be changed.
+        public bool IsDemo { get; set; }
+
         [ForeignKey(nameof(RoleId))]
         public Role Role { get; set; } = null!;
         public ICollection<Reservation> Reservations { get; set; } = new List<Reservation>();
