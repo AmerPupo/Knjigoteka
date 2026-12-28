@@ -183,6 +183,81 @@ public class ReservationTests(ApiFixture api) : IDisposable
     }
 
     [Fact]
+    public async Task Two_customers_reserving_the_last_copy_at_the_same_moment_get_it_once()
+    {
+        HttpClient[] customers = [await api.NewCustomerClient(), await api.NewCustomerClient()];
+
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
+        {
+            var (book, branch) = await NewLibraryBook(copies: 1);
+
+            var statuses = await Task.WhenAll(customers.Select(c => TryReserve(c, book, branch)));
+
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses.Order());
+            Assert.Equal(0, await FreeCopies(book, branch));
+            foreach (var customer in customers)
+                await CancelAll(customer);
+        }
+    }
+
+    [Fact]
+    public async Task Asking_twice_at_the_same_moment_reserves_a_book_once()
+    {
+        var customer = await api.NewCustomerClient();
+        var (book, branch) = await NewLibraryBook(copies: 2);
+
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
+        {
+            var statuses = await Task.WhenAll(TryReserve(customer, book, branch), TryReserve(customer, book, branch));
+
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses.Order());
+            await CancelAll(customer);
+        }
+    }
+
+    [Fact]
+    public async Task Two_reservations_at_the_same_moment_cant_pass_the_limit()
+    {
+        var customer = await api.NewCustomerClient();
+        var (first, branch) = await NewLibraryBook(copies: 1);
+        var (second, _) = await NewLibraryBook(copies: 1);
+        var (third, _) = await NewLibraryBook(copies: 1);
+        var (fourth, _) = await NewLibraryBook(copies: 1);
+        await Reserve(customer, first, branch);
+        await Reserve(customer, second, branch);
+
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
+        {
+            var statuses = await Task.WhenAll(TryReserve(customer, third, branch), TryReserve(customer, fourth, branch));
+
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses.Order());
+            foreach (var extra in (await customer.Items("/api/Reservations"))
+                         .Where(r => r.Number("bookId") == third || r.Number("bookId") == fourth))
+                await Cancel(customer, extra);
+        }
+    }
+
+    [Fact]
+    public async Task Two_jobs_at_the_same_moment_return_a_copy_once()
+    {
+        var admin = await api.Admin();
+
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
+        {
+            var (book, branch) = await NewLibraryBook(copies: 1);
+            var customer = await api.NewCustomerClient();
+            var reservation = await Reserve(customer, book, branch);
+            api.Clock.StoppedAt = Time(reservation, "pickupDeadline");
+
+            await Task.WhenAll(RunJob(admin), RunJob(admin));
+
+            Assert.Equal(1, await FreeCopies(book, branch));
+            Assert.Single(await PenaltyPoints(customer));
+            api.Clock.StoppedAt = null;
+        }
+    }
+
+    [Fact]
     public async Task Filtering_reservations_by_status_ignores_capital_letters()
     {
         var (book, branch) = await NewLibraryBook(copies: 1);
@@ -207,6 +282,15 @@ public class ReservationTests(ApiFixture api) : IDisposable
 
     private static Task<JsonElement> Reserve(HttpClient customer, int bookId, int branchId) =>
         customer.Create("/api/Reservations", new { bookId, branchId });
+
+    private static Task<HttpStatusCode> TryReserve(HttpClient customer, int bookId, int branchId) =>
+        customer.Status(HttpMethod.Post, "/api/Reservations", new { bookId, branchId });
+
+    private static async Task CancelAll(HttpClient customer)
+    {
+        foreach (var reservation in await customer.Items("/api/Reservations"))
+            await Cancel(customer, reservation);
+    }
 
     private static async Task<string> WhyRefused(HttpClient customer, int bookId, int branchId)
     {

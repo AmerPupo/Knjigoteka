@@ -27,28 +27,33 @@ public class LoanService : ILoanService
     {
         var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
         await _reservations.ExpirePendingReservationsAsync();
-        var bookBranch = await _context.BookBranches
-            .FirstOrDefaultAsync(bb => bb.BranchId == branchId && bb.BookId == req.BookId);
-        if (bookBranch == null || !bookBranch.SupportsLoans)
+
+        // All or nothing: the copy or the reservation is taken only if the loan is saved.
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        var shelf = Shelf(branchId, req.BookId);
+        if (!await shelf.AnyAsync(bb => bb.SupportsLoans))
             throw new InvalidOperationException("Book is not borrowable at this branch.");
 
         if (req.ReservationId.HasValue)
         {
-            var reservation = await _context.Reservations.FindAsync(req.ReservationId.Value);
-            if (reservation == null || reservation.CustomerId != req.CustomerId
-                || reservation.BookId != req.BookId || reservation.BranchId != branchId
-                || reservation.Status != ReservationStatus.Pending)
-            {
+            // Claimed only if still waiting at this moment, so one reservation can't become two loans.
+            var claimed = await _context.Reservations
+                .Where(r => r.Id == req.ReservationId.Value && r.CustomerId == req.CustomerId
+                    && r.BookId == req.BookId && r.BranchId == branchId && r.Status == ReservationStatus.Pending)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(r => r.Status, ReservationStatus.Claimed)
+                    .SetProperty(r => r.ClaimedAt, DateTime.UtcNow));
+            if (claimed == 0)
                 throw new InvalidOperationException("Invalid reservation for this loan.");
-            }
-            reservation.Status = ReservationStatus.Claimed;
-            reservation.ClaimedAt = DateTime.UtcNow;
         }
         else
         {
-            if (bookBranch.LibraryCopies <= 0)
+            // The database checks and takes in one step, as a reservation does.
+            var taken = await shelf.Where(bb => bb.LibraryCopies > 0)
+                .ExecuteUpdateAsync(set => set.SetProperty(bb => bb.LibraryCopies, bb => bb.LibraryCopies - 1));
+            if (taken == 0)
                 throw new InvalidOperationException("No library copies are available at this branch.");
-            bookBranch.LibraryCopies -= 1;
         }
 
         var loan = new Loan
@@ -63,6 +68,7 @@ public class LoanService : ILoanService
 
         _context.Loans.Add(loan);
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         var full = await _context.Loans
             .Include(l => l.Book)
@@ -78,26 +84,27 @@ public class LoanService : ILoanService
     {
         var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
 
-        var loan = await _context.Loans
-            .Include(l => l.Book)
-            .Include(l => l.Customer)
-            .Include(l => l.Branch)
-            .FirstOrDefaultAsync(l => l.Id == loanId);
+        var loan = await _context.Loans.AsNoTracking().FirstOrDefaultAsync(l => l.Id == loanId);
 
         if (loan == null || loan.BranchId != branchId) return false;
-        if (loan.ReturnedAt != null) throw new InvalidOperationException("Book already returned.");
 
-        loan.ReturnedAt = DateTime.UtcNow;
+        var returnedAt = DateTime.UtcNow;
+        await using (var transaction = await _context.Database.BeginTransactionAsync())
+        {
+            // Marked only if still out at this moment, so two returns can't add the copy twice.
+            var marked = await _context.Loans
+                .Where(l => l.Id == loanId && l.ReturnedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(l => l.ReturnedAt, returnedAt));
+            if (marked == 0) throw new InvalidOperationException("Book already returned.");
 
-        var bookBranch = await _context.BookBranches
-            .FirstOrDefaultAsync(bb => bb.BranchId == loan.BranchId && bb.BookId == loan.BookId);
-        if (bookBranch != null)
-            bookBranch.LibraryCopies += 1;
+            await ReturnCopyAsync(loan);
 
-        if (loan.ReturnedAt > loan.DueDate)
-            await _penaltyPointService.AddAsync(loan.CustomerId, "Returned after the due date");
+            if (returnedAt > loan.DueDate)
+                await _penaltyPointService.AddAsync(loan.CustomerId, "Returned after the due date");
 
-        await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
         var alerts = await _context.AvailabilityAlerts
            .Where(a => a.BookId == loan.BookId && a.BranchId == branchId)
            .Include(a => a.Customer)
@@ -160,18 +167,27 @@ public class LoanService : ILoanService
     public async Task<bool> DeleteAsync(int id)
     {
         var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
-        var loan = await _context.Loans.FirstOrDefaultAsync(l => l.Id == id && l.BranchId == branchId);
+        var mine = _context.Loans.Where(l => l.Id == id && l.BranchId == branchId);
+        var loan = await mine.AsNoTracking().FirstOrDefaultAsync();
         if (loan == null) return false;
-        if (loan.ReturnedAt == null)
-        {
-            var bookBranch = await _context.BookBranches.FirstOrDefaultAsync(bb => bb.BranchId == loan.BranchId && bb.BookId == loan.BookId);
-            if (bookBranch != null)
-                bookBranch.LibraryCopies += 1;
-        }
-        _context.Loans.Remove(loan);
-        await _context.SaveChangesAsync();
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        // Only the call that removes a loan still out gives its copy back.
+        if (await mine.Where(l => l.ReturnedAt == null).ExecuteDeleteAsync() > 0)
+            await ReturnCopyAsync(loan);
+        else
+            await mine.ExecuteDeleteAsync();
+
+        await transaction.CommitAsync();
         return true;
     }
+
+    private IQueryable<BookBranch> Shelf(int branchId, int bookId) =>
+        _context.BookBranches.Where(bb => bb.BranchId == branchId && bb.BookId == bookId);
+
+    private Task ReturnCopyAsync(Loan loan) => Shelf(loan.BranchId, loan.BookId)
+        .ExecuteUpdateAsync(set => set.SetProperty(bb => bb.LibraryCopies, bb => bb.LibraryCopies + 1));
 
     private static LoanResponse MapToDto(Loan l) => new()
     {

@@ -162,6 +162,106 @@ public class StockTests(ApiFixture api)
         Assert.DoesNotContain(await employee.Items("/api/RestockRequests/bybranch"), r => r.Number() == request);
     }
 
+    [Fact]
+    public async Task A_walk_in_loan_and_a_reservation_at_the_same_moment_dont_both_get_the_last_copy()
+    {
+        var (home, _) = await api.Branches();
+        var employee = await api.Employee();
+
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
+        {
+            var book = await LibraryBook(copies: 1);
+            var customer = await api.NewCustomerClient();
+            var walkIn = await CustomerId(await api.NewCustomerClient());
+
+            var statuses = await Task.WhenAll(
+                employee.Status(HttpMethod.Post, "/api/Loans", new { bookId = book, customerId = walkIn }),
+                customer.Status(HttpMethod.Post, "/api/Reservations", new { bookId = book, branchId = home }));
+
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses.Order());
+            Assert.Equal((0, 0), await employee.Stock(home, book));
+        }
+    }
+
+    [Fact]
+    public async Task A_return_and_a_reservation_at_the_same_moment_are_both_counted()
+    {
+        var (home, _) = await api.Branches();
+        var employee = await api.Employee();
+
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
+        {
+            var book = await LibraryBook(copies: 2);
+            var loan = await Lend(employee, book, await CustomerId(await api.NewCustomerClient()));
+            var customer = await api.NewCustomerClient();
+
+            var statuses = await Task.WhenAll(
+                employee.Status(HttpMethod.Post, $"/api/Loans/{loan}/return"),
+                customer.Status(HttpMethod.Post, "/api/Reservations", new { bookId = book, branchId = home }));
+
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], statuses);
+            Assert.Equal((0, 1), await employee.Stock(home, book));
+        }
+    }
+
+    [Theory]
+    [InlineData("return")]
+    [InlineData("undo")]
+    public async Task A_loan_returned_while_it_is_returned_or_undone_gives_back_one_copy(string rival)
+    {
+        var (home, _) = await api.Branches();
+        var employee = await api.Employee();
+
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
+        {
+            var book = await LibraryBook(copies: 1);
+            var loan = await Lend(employee, book, await CustomerId(await api.NewCustomerClient()));
+
+            var back = employee.Status(HttpMethod.Post, $"/api/Loans/{loan}/return");
+            var other = rival == "return"
+                ? employee.Status(HttpMethod.Post, $"/api/Loans/{loan}/return")
+                : employee.Status(HttpMethod.Delete, $"/api/Loans/{loan}");
+            await Task.WhenAll(back, other);
+
+            Assert.Equal((0, 1), await employee.Stock(home, book));
+        }
+    }
+
+    [Fact]
+    public async Task A_reservation_picked_up_twice_at_the_same_moment_becomes_one_loan()
+    {
+        var (home, _) = await api.Branches();
+        var employee = await api.Employee();
+
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
+        {
+            var book = await LibraryBook(copies: 1);
+            var customer = await api.NewCustomerClient();
+            var reservation = await customer.Create("/api/Reservations", new { bookId = book, branchId = home });
+            var pickUp = new { bookId = book, customerId = await CustomerId(customer), reservationId = reservation.Number() };
+
+            var statuses = await Task.WhenAll(
+                employee.Status(HttpMethod.Post, "/api/Loans", pickUp),
+                employee.Status(HttpMethod.Post, "/api/Loans", pickUp));
+
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses.Order());
+            Assert.Single(await customer.Items("/api/Loans/mine"));
+        }
+    }
+
+    /// <summary>A book of its own with this many library copies at the employee's branch.</summary>
+    private async Task<int> LibraryBook(int copies)
+    {
+        var book = await api.NewBook(warehouseStock: copies);
+        await api.Restock(await api.Employee(), book, copiesForSale: 0, libraryCopies: copies);
+        return book;
+    }
+
+    private static async Task<int> Lend(HttpClient employee, int bookId, int customerId) =>
+        (await employee.Create("/api/Loans", new { bookId, customerId })).Number();
+
+    private static async Task<int> CustomerId(HttpClient customer) => (await customer.Json("/api/Account/me")).Number();
+
     private static Task<HttpStatusCode> Receive(HttpClient employee, int bookId, int copiesForSale, int libraryCopies) =>
         employee.Status(HttpMethod.Put, "/api/branches/inventory", new { bookId, copiesForSale, libraryCopies });
 
