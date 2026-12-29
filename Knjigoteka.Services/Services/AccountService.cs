@@ -19,14 +19,12 @@ public class AccountService : IAccountService
 {
     private readonly DatabaseContext _context;
     private readonly IConfiguration _config;
-    private IPenaltyPointService _penaltyPointService;
     private IAccountContext _accountContext;
 
-    public AccountService(DatabaseContext context, IConfiguration config, IPenaltyPointService ps, IAccountContext accountContext)
+    public AccountService(DatabaseContext context, IConfiguration config, IAccountContext accountContext)
     {
         _context = context;
         _config = config;
-        _penaltyPointService = ps;
         _accountContext = accountContext;
     }
     public async Task<List<AccountResponse>> GetCustomersAsync(CustomerSearchObject? search)
@@ -39,7 +37,7 @@ public class AccountService : IAccountService
             return new();
 
         var query = _context.Accounts
-            .Where(a => !a.IsBlocked && !a.IsDeactivated)
+            .Where(a => !a.IsDeactivated)
             .Include(a => a.Role)
             .AsQueryable();
 
@@ -113,24 +111,6 @@ public class AccountService : IAccountService
             Token = token,
             Expires = expires
         };
-    }
-    public async Task<bool> IsCustomerBlocked(int customerId)
-    {
-        var count = await _penaltyPointService.GetCountAsync(customerId);
-        return count >= 3;
-    }
-    public async Task BlockIfExceededPenaltyThreshold(int customerId)
-    {
-        var count = await _context.PenaltyPoints.CountAsync(p => p.CustomerId == customerId);
-        if (count >= 3)
-        {
-            var account = await _context.Accounts.FindAsync(customerId);
-            if (account != null && !account.IsBlocked)
-            {
-                account.IsBlocked = true;
-                await _context.SaveChangesAsync();
-            }
-        }
     }
     public async Task<ChangePasswordResponse> ChangePasswordAsync(ChangePasswordRequest dto)
     {

@@ -13,8 +13,6 @@ namespace Knjigoteka.Services.Interfaces
     {
         Task RegisterAsync(RegisterRequest dto);
         Task<LoginResponse> LoginAsync(LoginRequest dto);
-        Task<bool> IsCustomerBlocked (int  customerId);
-        Task BlockIfExceededPenaltyThreshold(int customerId);
         Task<AccountResponse> GetCurrentAccountAsync ();
         Task<List<AccountResponse>> GetCustomersAsync(CustomerSearchObject? search);
         Task<ChangePasswordResponse> ChangePasswordAsync(ChangePasswordRequest dto);
