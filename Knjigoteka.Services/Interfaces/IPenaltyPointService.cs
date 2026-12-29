@@ -1,17 +1,12 @@
-﻿using Knjigoteka.Model.Entities;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using Knjigoteka.Model.Responses;
 
 namespace Knjigoteka.Services.Interfaces
 {
     public interface IPenaltyPointService
     {
-        Task AddAsync(int customerId, string reason, DateTime? givenAt = null);
-        Task<int> GetCountAsync(int customerId);
-        Task<List<PenaltyPoint>> GetByCustomerAsync(int customerId);
+        Task AddAsync(int customerId, string reason, DateTime givenAt);
+        Task<PenaltyPointsResponse> GetActiveAsync(int customerId);
+        Task<bool> RemoveAsync(int id);
     }
 
 }

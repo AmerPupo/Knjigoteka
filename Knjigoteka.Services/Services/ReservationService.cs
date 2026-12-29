@@ -19,14 +19,12 @@ namespace Knjigoteka.Services.Services
         private readonly IAccountContext _accountContext;
         private readonly DatabaseContext _context;
         private readonly IPenaltyPointService _penaltyPointService;
-        private readonly IAccountService _accountService;
         private readonly ILogger<ReservationService> _logger;
         private readonly TimeProvider _time;
         public ReservationService(
                DatabaseContext context,
                IAccountContext accountContext,
                IPenaltyPointService penaltyPointService,
-               IAccountService accountService,
                ILogger<ReservationService> logger,
                TimeProvider time)
                : base(context)
@@ -34,7 +32,6 @@ namespace Knjigoteka.Services.Services
             _context = context;
             _accountContext = accountContext;
             _penaltyPointService = penaltyPointService;
-            _accountService = accountService;
             _logger = logger;
             _time = time;
         }
@@ -132,6 +129,9 @@ namespace Knjigoteka.Services.Services
             await _context.Database.ExecuteSqlAsync(
                 $"""SELECT 1 FROM "Accounts" WHERE "Id" = {customerId} FOR NO KEY UPDATE""");
 
+            if ((await _penaltyPointService.GetActiveAsync(customerId)).IsBlocked)
+                throw new InvalidOperationException($"{whoHas} {PenaltyPoint.ActiveToBlock} or more active penalty points.");
+
             var now = _time.GetUtcNow().UtcDateTime;
             if (await _context.Loans.AnyAsync(l => l.CustomerId == customerId && l.ReturnedAt == null && l.DueDate < now))
                 throw new InvalidOperationException($"{whoHas} an overdue loan.");
@@ -221,7 +221,6 @@ namespace Knjigoteka.Services.Services
 
                 await _context.Shelf(reservation.BranchId, reservation.BookId).ReturnLibraryCopyAsync();
                 await _penaltyPointService.AddAsync(reservation.CustomerId, "Unclaimed reservation", deadline);
-                await _accountService.BlockIfExceededPenaltyThreshold(reservation.CustomerId);
                 await transaction.CommitAsync();
                 expired++;
             }

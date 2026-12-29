@@ -40,9 +40,6 @@ namespace Knjigoteka.Services.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("citext");
 
-                    b.Property<bool>("IsBlocked")
-                        .HasColumnType("boolean");
-
                     b.Property<bool>("IsDeactivated")
                         .HasColumnType("boolean");
 

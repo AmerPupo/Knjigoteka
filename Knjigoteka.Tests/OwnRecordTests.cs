@@ -55,7 +55,6 @@ public class OwnRecordTests(ApiFixture api)
         var admin = await api.Admin();
 
         Assert.Equal(HttpStatusCode.NotFound, await other.Status(HttpMethod.Get, url));
-        Assert.Equal(HttpStatusCode.NotFound, await other.Status(HttpMethod.Get, $"{url}/count"));
         Assert.NotEmpty(await owner.Items(url));
         Assert.NotEmpty(await admin.Items(url));
     }

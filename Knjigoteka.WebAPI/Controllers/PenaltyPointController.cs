@@ -1,4 +1,4 @@
-﻿using Knjigoteka.Model.Entities;
+﻿using Knjigoteka.Model.Responses;
 using Knjigoteka.Services.Interfaces;
 using Knjigoteka.Services.Utilities;
 using Microsoft.AspNetCore.Authorization;
@@ -12,31 +12,29 @@ namespace Knjigoteka.WebAPI.Controllers
     public class PenaltyPointController : ControllerBase
     {
         private readonly IPenaltyPointService _penaltyPointService;
+        private readonly IReservationService _reservations;
         private readonly IAccountContext _accountContext;
 
-        public PenaltyPointController(IPenaltyPointService penaltyPointService, IAccountContext accountContext)
+        public PenaltyPointController(IPenaltyPointService penaltyPointService, IReservationService reservations, IAccountContext accountContext)
         {
             _penaltyPointService = penaltyPointService;
+            _reservations = reservations;
             _accountContext = accountContext;
         }
 
-        [HttpGet("{customerId:int}/count")]
-        public async Task<ActionResult<int>> GetCount(int customerId)
-        {
-            if (!MayRead(customerId)) return NotFound();
-            return await _penaltyPointService.GetCountAsync(customerId);
-        }
-
-        [HttpGet("{customerId:int}")]
-        public async Task<ActionResult<List<PenaltyPoint>>> GetByCustomer(int customerId)
-        {
-            if (!MayRead(customerId)) return NotFound();
-            return await _penaltyPointService.GetByCustomerAsync(customerId);
-        }
-
         // Your own points, or anyone's for an admin.
-        private bool MayRead(int customerId) =>
-            _accountContext.Role == "Admin" || customerId == _accountContext.AccountId;
+        [HttpGet("{customerId:int}")]
+        public async Task<ActionResult<PenaltyPointsResponse>> GetByCustomer(int customerId)
+        {
+            if (_accountContext.Role != "Admin" && customerId != _accountContext.AccountId) return NotFound();
+            await _reservations.ExpirePendingReservationsAsync(); // a hold that just ran out is a point already
+            return await _penaltyPointService.GetActiveAsync(customerId);
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("{id:int}")]
+        public async Task<IActionResult> Remove(int id) =>
+            await _penaltyPointService.RemoveAsync(id) ? NoContent() : NotFound();
     }
 
 }
