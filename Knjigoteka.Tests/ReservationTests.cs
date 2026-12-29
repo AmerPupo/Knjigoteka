@@ -105,7 +105,7 @@ public class ReservationTests(ApiFixture api) : IDisposable
         api.Clock.StoppedAt = Time(reservation, "pickupDeadline");
 
         Assert.Equal(HttpStatusCode.BadRequest, await (await api.Employee()).Status(HttpMethod.Post, "/api/Loans",
-            new { bookId = book, customerId = reservation.Number("customerId"), reservationId = reservation.Number() }));
+            new { reservationId = reservation.Number() }));
         Assert.Equal(1, await FreeCopies(book, branch));
     }
 
@@ -130,14 +130,14 @@ public class ReservationTests(ApiFixture api) : IDisposable
     {
         var employee = await api.Employee();
         var customer = await api.NewCustomerClient();
-        var customerId = (await customer.Json("/api/Account/me")).Number();
+        var customerEmail = await customer.Email();
         var (walkIn, branch) = await NewLibraryBook(copies: 1);
         var (pickedUp, _) = await NewLibraryBook(copies: 1);
         var (waiting, _) = await NewLibraryBook(copies: 1);
         var (fourth, _) = await NewLibraryBook(copies: 1);
-        await employee.Create("/api/Loans", new { bookId = walkIn, customerId });
+        await employee.Create("/api/Loans", new { bookId = walkIn, customerEmail });
         var claimed = await Reserve(customer, pickedUp, branch);
-        await employee.Create("/api/Loans", new { bookId = pickedUp, customerId, reservationId = claimed.Number() });
+        await employee.Create("/api/Loans", new { reservationId = claimed.Number() });
         var third = await Reserve(customer, waiting, branch); // the picked-up one counts once, so there is room
 
         Assert.Contains("3 library copies", await WhyRefused(customer, fourth, branch));
@@ -155,13 +155,11 @@ public class ReservationTests(ApiFixture api) : IDisposable
         await api.Restock(await api.Employee(), book, copiesForSale: 0, libraryCopies: 1);
         await api.Restock((await api.NewEmployee(away)).App, book, copiesForSale: 0, libraryCopies: 1);
         var customer = await api.NewCustomerClient();
-        var customerId = (await customer.Json("/api/Account/me")).Number();
         var reservation = await Reserve(customer, book, home);
 
         Assert.Contains("already have this book", await WhyRefused(customer, book, away));
 
-        var loan = await (await api.Employee()).Create("/api/Loans",
-            new { bookId = book, customerId, reservationId = reservation.Number() });
+        var loan = await (await api.Employee()).Create("/api/Loans", new { reservationId = reservation.Number() });
         Assert.Contains("already have this book", await WhyRefused(customer, book, away));
 
         await (await api.Employee()).PostAsync($"/api/Loans/{loan.Number()}/return", null);
@@ -173,20 +171,20 @@ public class ReservationTests(ApiFixture api) : IDisposable
     {
         var employee = await api.Employee();
         var customer = await api.NewCustomerClient();
-        var customerId = (await customer.Json("/api/Account/me")).Number();
+        var customerEmail = await customer.Email();
         var (reserved, branch) = await NewLibraryBook(copies: 2);
         var (second, _) = await NewLibraryBook(copies: 1);
         var (third, _) = await NewLibraryBook(copies: 1);
         var (fourth, _) = await NewLibraryBook(copies: 1);
         await Reserve(customer, reserved, branch);
 
-        var again = await employee.PostAsJsonAsync("/api/Loans", new { bookId = reserved, customerId });
+        var again = await employee.PostAsJsonAsync("/api/Loans", new { bookId = reserved, customerEmail });
         Assert.Contains("already has this book", await again.Content.ReadAsStringAsync());
         Assert.Equal(1, await FreeCopies(reserved, branch));
 
-        await employee.Create("/api/Loans", new { bookId = second, customerId });
-        await employee.Create("/api/Loans", new { bookId = third, customerId });
-        var tooMany = await employee.PostAsJsonAsync("/api/Loans", new { bookId = fourth, customerId });
+        await employee.Create("/api/Loans", new { bookId = second, customerEmail });
+        await employee.Create("/api/Loans", new { bookId = third, customerEmail });
+        var tooMany = await employee.PostAsJsonAsync("/api/Loans", new { bookId = fourth, customerEmail });
         Assert.Contains("3 library copies", await tooMany.Content.ReadAsStringAsync());
         Assert.Equal(1, await FreeCopies(fourth, branch));
     }

@@ -38,11 +38,12 @@ public class BranchRuleTests(ApiFixture api)
         var (home, away) = await api.Branches();
         var employee = await api.Employee();
         var visitor = (await api.NewEmployee(away)).App;
-        var customer = await (await api.NewCustomerClient()).Json("/api/Account/me");
+        var app = await api.NewCustomerClient();
+        var customer = await app.Json("/api/Account/me");
 
         // The branch named in the request is ignored.
         var loan = await employee.Create("/api/Loans",
-            new { bookId = await BookId(1), customerId = customer.Number(), branchId = away });
+            new { bookId = await BookId(1), customerEmail = await app.Email(), branchId = away });
         var url = $"/api/Loans/{loan.Number()}";
 
         Assert.Equal(home, loan.Number("branchId"));

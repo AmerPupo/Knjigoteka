@@ -15,8 +15,10 @@ public class LoanService : ILoanService
     private readonly IPenaltyPointService _penaltyPointService;
     private readonly IRabbitMQService _rabbitMQ;
     private readonly IReservationService _reservations;
-    public LoanService(DatabaseContext context, IAccountContext accountContext, IPenaltyPointService penaltyPointService, IRabbitMQService rabbitMQ, IReservationService reservations)
+    private readonly TimeProvider _time;
+    public LoanService(DatabaseContext context, IAccountContext accountContext, IPenaltyPointService penaltyPointService, IRabbitMQService rabbitMQ, IReservationService reservations, TimeProvider time)
     {
+        _time = time;
         _context = context;
         _accountContext = accountContext;
         _penaltyPointService = penaltyPointService;
@@ -31,31 +33,43 @@ public class LoanService : ILoanService
         // All or nothing: the copy or the reservation is taken only if the loan is saved.
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        var shelf = _context.Shelf(branchId, req.BookId).Where(bb => bb.SupportsLoans);
-        if (!await shelf.AnyAsync())
-            throw new InvalidOperationException("Book is not borrowable at this branch.");
-
-        if (req.ReservationId.HasValue)
+        int bookId, customerId;
+        if (req.ReservationId is int reservationId)
         {
+            var reservation = await _context.Reservations.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == reservationId && r.BranchId == branchId);
             // Claimed in one step, so one reservation can't become two loans.
-            if (!await _reservations.ClaimAsync(req.ReservationId.Value, req.CustomerId, req.BookId, branchId))
-                throw new InvalidOperationException("Invalid reservation for this loan.");
+            if (reservation == null || !await _reservations.ClaimAsync(reservationId))
+                throw new InvalidOperationException("This reservation is not waiting for pickup at your branch.");
+            (bookId, customerId) = (reservation.BookId, reservation.CustomerId);
         }
         else
         {
-            await _reservations.EnsureCanHoldAsync(req.CustomerId, req.BookId, "This customer already has");
+            var email = req.CustomerEmail?.Trim();
+            customerId = await _context.Accounts
+                .Where(a => a.Email == email && !a.IsDeactivated)
+                .Select(a => (int?)a.Id)
+                .FirstOrDefaultAsync()
+                ?? throw new InvalidOperationException("No customer has this email address.");
+            bookId = req.BookId;
+
+            var shelf = _context.Shelf(branchId, bookId).Where(bb => bb.SupportsLoans);
+            if (!await shelf.AnyAsync())
+                throw new InvalidOperationException("Book is not borrowable at this branch.");
+            await _reservations.EnsureCanHoldAsync(customerId, bookId, "This customer already has");
             if (!await shelf.TakeLibraryCopyAsync())
                 throw new InvalidOperationException("No library copies are available at this branch.");
         }
 
+        var now = _time.GetUtcNow().UtcDateTime;
         var loan = new Loan
         {
-            BookId = req.BookId,
-            CustomerId = req.CustomerId,
+            BookId = bookId,
+            CustomerId = customerId,
             BranchId = branchId,
             ReservationId = req.ReservationId,
-            BorrowedAt = DateTime.UtcNow,
-            DueDate = DateTime.UtcNow.AddDays(30)
+            BorrowedAt = now,
+            DueDate = now.AddDays(30)
         };
 
         _context.Loans.Add(loan);
@@ -80,7 +94,7 @@ public class LoanService : ILoanService
 
         if (loan == null || loan.BranchId != branchId) return false;
 
-        var returnedAt = DateTime.UtcNow;
+        var returnedAt = _time.GetUtcNow().UtcDateTime;
         await using (var transaction = await _context.Database.BeginTransactionAsync())
         {
             // Marked only if still out at this moment, so two returns can't add the copy twice.
@@ -92,7 +106,7 @@ public class LoanService : ILoanService
             await _context.Shelf(loan.BranchId, loan.BookId).ReturnLibraryCopyAsync();
 
             if (returnedAt > loan.DueDate)
-                await _penaltyPointService.AddAsync(loan.CustomerId, "Returned after the due date");
+                await _penaltyPointService.AddAsync(loan.CustomerId, "Returned after the due date", returnedAt);
 
             await transaction.CommitAsync();
         }
@@ -165,9 +179,13 @@ public class LoanService : ILoanService
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        // Only the call that removes a loan still out gives its copy back.
+        // Only the call that removes a loan still out decides what happens to its copy.
         if (await mine.Where(l => l.ReturnedAt == null).ExecuteDeleteAsync() > 0)
-            await _context.Shelf(loan.BranchId, loan.BookId).ReturnLibraryCopyAsync();
+        {
+            // A pickup undone in time waits again and keeps holding the copy. Otherwise the copy goes back.
+            if (loan.ReservationId is not int reservationId || !await _reservations.UnclaimAsync(reservationId))
+                await _context.Shelf(loan.BranchId, loan.BookId).ReturnLibraryCopyAsync();
+        }
         else
             await mine.ExecuteDeleteAsync();
 
@@ -175,7 +193,7 @@ public class LoanService : ILoanService
         return true;
     }
 
-    private static LoanResponse MapToDto(Loan l) => new()
+    private LoanResponse MapToDto(Loan l) => new()
     {
         Id = l.Id,
         BookId = l.BookId,
@@ -189,7 +207,8 @@ public class LoanService : ILoanService
         BorrowedAt = l.BorrowedAt,
         DueDate = l.DueDate,
         ReturnedAt = l.ReturnedAt,
-        ReturnedAfterDueDate = l.ReturnedAt.HasValue && l.ReturnedAt > l.DueDate,
+        ReturnedAfterDueDate = l.ReturnedAfterDueDate,
+        IsOverdue = l.ReturnedAt == null && l.DueDate < _time.GetUtcNow().UtcDateTime,
         PhotoEndpoint = $"/api/books/{l.BookId}/photo",
     };
 }

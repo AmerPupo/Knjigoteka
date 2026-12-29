@@ -38,6 +38,10 @@ public static class ApiCalls
         return (stock.Number("copiesForSale"), stock.Number("libraryCopies"));
     }
 
+    /// <summary>The address an employee asks a walk-in customer for.</summary>
+    public static async Task<string> Email(this HttpClient customer) =>
+        (await customer.Json("/api/Account/me")).GetProperty("email").GetString()!;
+
     /// <summary>Races are run over several books, so that one lucky ordering of two calls can't pass the test.</summary>
     public const int RaceRounds = 10;
 

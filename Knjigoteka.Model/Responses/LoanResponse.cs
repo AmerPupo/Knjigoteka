@@ -22,6 +22,7 @@ namespace Knjigoteka.Model.Responses
         public DateTime DueDate { get; set; }
         public DateTime? ReturnedAt { get; set; }
         public bool ReturnedAfterDueDate { get; set; }
+        public bool IsOverdue { get; set; }
     }
 
 }

@@ -172,10 +172,10 @@ public class StockTests(ApiFixture api)
         {
             var book = await LibraryBook(copies: 1);
             var customer = await api.NewCustomerClient();
-            var walkIn = await CustomerId(await api.NewCustomerClient());
+            var walkIn = await (await api.NewCustomerClient()).Email();
 
             var statuses = await Task.WhenAll(
-                employee.Status(HttpMethod.Post, "/api/Loans", new { bookId = book, customerId = walkIn }),
+                employee.Status(HttpMethod.Post, "/api/Loans", new { bookId = book, customerEmail = walkIn }),
                 customer.Status(HttpMethod.Post, "/api/Reservations", new { bookId = book, branchId = home }));
 
             Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], statuses.Order());
@@ -192,7 +192,7 @@ public class StockTests(ApiFixture api)
         for (var round = 0; round < ApiCalls.RaceRounds; round++)
         {
             var book = await LibraryBook(copies: 2);
-            var loan = await Lend(employee, book, await CustomerId(await api.NewCustomerClient()));
+            var loan = await Lend(employee, book, await api.NewCustomerClient());
             var customer = await api.NewCustomerClient();
 
             var statuses = await Task.WhenAll(
@@ -215,7 +215,7 @@ public class StockTests(ApiFixture api)
         for (var round = 0; round < ApiCalls.RaceRounds; round++)
         {
             var book = await LibraryBook(copies: 1);
-            var loan = await Lend(employee, book, await CustomerId(await api.NewCustomerClient()));
+            var loan = await Lend(employee, book, await api.NewCustomerClient());
 
             var back = employee.Status(HttpMethod.Post, $"/api/Loans/{loan}/return");
             var other = rival == "return"
@@ -238,7 +238,7 @@ public class StockTests(ApiFixture api)
             var book = await LibraryBook(copies: 1);
             var customer = await api.NewCustomerClient();
             var reservation = await customer.Create("/api/Reservations", new { bookId = book, branchId = home });
-            var pickUp = new { bookId = book, customerId = await CustomerId(customer), reservationId = reservation.Number() };
+            var pickUp = new { reservationId = reservation.Number() };
 
             var statuses = await Task.WhenAll(
                 employee.Status(HttpMethod.Post, "/api/Loans", pickUp),
@@ -257,10 +257,8 @@ public class StockTests(ApiFixture api)
         return book;
     }
 
-    private static async Task<int> Lend(HttpClient employee, int bookId, int customerId) =>
-        (await employee.Create("/api/Loans", new { bookId, customerId })).Number();
-
-    private static async Task<int> CustomerId(HttpClient customer) => (await customer.Json("/api/Account/me")).Number();
+    private static async Task<int> Lend(HttpClient employee, int bookId, HttpClient customer) =>
+        (await employee.Create("/api/Loans", new { bookId, customerEmail = await customer.Email() })).Number();
 
     private static Task<HttpStatusCode> Receive(HttpClient employee, int bookId, int copiesForSale, int libraryCopies) =>
         employee.Status(HttpMethod.Put, "/api/branches/inventory", new { bookId, copiesForSale, libraryCopies });
