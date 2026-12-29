@@ -20,6 +20,9 @@ namespace Knjigoteka.Model.Entities
         public TimeOnly OpeningTime { get; set; }
         [Required]
         public TimeOnly ClosingTime { get; set; }
+
+        // Closed for good. The row stays, so past sales and loans still know the branch.
+        public bool IsRemoved { get; set; }
         [ForeignKey(nameof(CityId))]
         public City City { get; set; } = null!;
         public ICollection<BookBranch> BookBranches { get; set; } = new List<BookBranch>();

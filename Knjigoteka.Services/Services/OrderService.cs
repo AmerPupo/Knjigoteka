@@ -41,7 +41,7 @@ namespace Knjigoteka.Services.Services
             {
                 foreach (var ci in cart)
                 {
-                    var book = await _context.Books.SingleOrDefaultAsync(b => b.Id == ci.BookId);
+                    var book = await _context.Books.SingleOrDefaultAsync(b => b.Id == ci.BookId && !b.IsRemoved);
                     if (book == null)
                         throw new KeyNotFoundException($"Book (Id={ci.BookId}) not found.");
 

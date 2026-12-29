@@ -108,7 +108,7 @@ namespace Knjigoteka.Services.Services
 
             await EnsureCanHoldAsync(customerId, request.BookId, "You already have");
 
-            var shelf = _context.Shelf(request.BranchId, request.BookId).Where(b => b.SupportsLoans);
+            var shelf = _context.Shelf(request.BranchId, request.BookId).OnOffer().Where(b => b.SupportsLoans);
             if (!await shelf.TakeLibraryCopyAsync())
                 throw new InvalidOperationException(await shelf.AnyAsync()
                     ? "All library copies of this book at this branch are taken."
@@ -220,7 +220,9 @@ namespace Knjigoteka.Services.Services
                 if (marked == 0) continue;
 
                 await _context.Shelf(reservation.BranchId, reservation.BookId).ReturnLibraryCopyAsync();
-                await _penaltyPointService.AddAsync(reservation.CustomerId, "Unclaimed reservation", deadline);
+                // A removed branch can't be expected to hand the book over, so not coming costs nothing.
+                if (!await _context.Branches.AnyAsync(b => b.Id == reservation.BranchId && b.IsRemoved))
+                    await _penaltyPointService.AddAsync(reservation.CustomerId, "Unclaimed reservation", deadline);
                 await transaction.CommitAsync();
                 expired++;
             }

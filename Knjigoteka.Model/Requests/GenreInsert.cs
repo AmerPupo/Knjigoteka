@@ -8,6 +8,7 @@ namespace Knjigoteka.Model.Requests
 {
     public class GenreInsert
     {
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(50)]
         public string Name { get; set; } = null!;
     }
 }

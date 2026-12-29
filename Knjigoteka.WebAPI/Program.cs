@@ -168,13 +168,18 @@ if (app.Environment.IsDevelopment())
 }
 
 
-// A record that doesn't exist, or one the caller may not see, answers 404.
+// A record that doesn't exist, or one the caller may not see, answers 404. What a rule refuses answers 400.
 app.Use(async (context, next) =>
 {
     try { await next(); }
     catch (KeyNotFoundException) when (!context.Response.HasStarted)
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
+    }
+    catch (RefusedException refused) when (!context.Response.HasStarted)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await context.Response.WriteAsJsonAsync(new { message = refused.Message });
     }
 });
 

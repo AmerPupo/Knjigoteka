@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -7,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
@@ -50,11 +53,15 @@ public class ApiFixture : IAsyncLifetime
         // With no queue the real service runs on empty settings, so a developer's .env can't give it one.
         _api = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
             host.ConfigureTestServices(services => services
+                .ConfigureDbContext<DatabaseContext>(options => options.AddInterceptors(Sql))
                 .AddSingleton<TimeProvider>(Clock)
                 .AddSingleton<IRabbitMQService>(WithQueue
                     ? new FakeQueue()
                     : new RabbitMQService(new ConfigurationBuilder().Build()))));
     }
+
+    /// <summary>The queries the API sends to its database.</summary>
+    public SqlLog Sql { get; } = new();
 
     /// <summary>The clock the API reads for the 48 hours a reservation lasts.</summary>
     public TestClock Clock { get; } = new();
@@ -113,17 +120,47 @@ public class ApiFixture : IAsyncLifetime
     }
 
     /// <summary>A book of its own, so a test's stock isn't shared with other tests.</summary>
-    public async Task<int> NewBook(int warehouseStock)
+    public async Task<int> NewBook(int warehouseStock, Dictionary<string, object?>? changes = null)
     {
         var admin = await Admin();
-        var genreId = (await admin.Items("/api/Genres"))[0].Number();
-        var languageId = (await admin.Items("/api/Languages"))[0].Number();
-        var book = await admin.Create("/api/Books", new
+        var book = await NewBookRequest(warehouseStock);
+        foreach (var (field, value) in changes ?? [])
+            book[field] = value;
+        return (await admin.Create("/api/Books", book)).Number();
+    }
+
+    /// <summary>What the admin's app sends to add a book.</summary>
+    public async Task<Dictionary<string, object?>> NewBookRequest(int warehouseStock = 0)
+    {
+        var admin = await Admin();
+        return new()
         {
-            title = $"Book {Guid.NewGuid():N}", author = "Test Author", genreId, languageId, isbn = "9789958000000",
-            year = 2000, warehouseStock, shortDescription = "For a test.", price = 10, bookImage = "",
+            ["title"] = $"Book {Guid.NewGuid():N}",
+            ["author"] = "Test Author",
+            ["genreId"] = (await admin.Items("/api/Genres"))[0].Number(),
+            ["languageId"] = (await admin.Items("/api/Languages"))[0].Number(),
+            ["isbn"] = "9789958000000",
+            ["year"] = 2000,
+            ["warehouseStock"] = warehouseStock,
+            ["shortDescription"] = "For a test.",
+            ["price"] = 10,
+        };
+    }
+
+    /// <summary>A branch of its own, so a test can remove it.</summary>
+    public async Task<int> NewBranch(int? cityId = null)
+    {
+        var admin = await Admin();
+        var branch = await admin.Create("/api/Branches", new
+        {
+            name = $"Branch {Guid.NewGuid():N}",
+            cityId = cityId ?? (await admin.Items("/api/City"))[0].Number(),
+            address = "Test 1",
+            phoneNumber = "035-000-000",
+            openingTime = "08:00:00",
+            closingTime = "20:00:00",
         });
-        return book.Number();
+        return branch.Number();
     }
 
     /// <summary>Moves copies from the central warehouse to the employee's branch, the way staff do it.</summary>
@@ -200,6 +237,22 @@ public class TestClock : TimeProvider
 {
     public DateTimeOffset? StoppedAt { get; set; }
     public override DateTimeOffset GetUtcNow() => StoppedAt ?? base.GetUtcNow();
+}
+
+/// <summary>For what no answer shows: which columns a request made the database read.</summary>
+public class SqlLog : DbCommandInterceptor
+{
+    private readonly ConcurrentQueue<string> _reads = new();
+
+    public IReadOnlyCollection<string> Reads => _reads;
+    public void Clear() => _reads.Clear();
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+        CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        _reads.Enqueue(command.CommandText);
+        return ValueTask.FromResult(result);
+    }
 }
 
 /// <summary>The queue is faked: every message is taken and goes nowhere.</summary>

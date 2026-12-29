@@ -12,10 +12,14 @@ namespace Knjigoteka.Services.Services
     public class BranchService
         : BaseCRUDService<BranchResponse, BranchSearchObject, BranchInsert, BranchUpdate, Branch>, IBranchService
     {
-        public BranchService(DatabaseContext context) : base(context) { }
+        private readonly IReservationService _reservations;
+
+        public BranchService(DatabaseContext context, IReservationService reservations) : base(context) =>
+            _reservations = reservations;
 
         protected override IQueryable<Branch> ApplyFilter(IQueryable<Branch> query, BranchSearchObject? search)
         {
+            query = query.Where(b => !b.IsRemoved);
             if (search == null) return query;
 
             if (!string.IsNullOrWhiteSpace(search.FTS))
@@ -25,32 +29,31 @@ namespace Knjigoteka.Services.Services
 
             return query;
         }
-        public override async Task<BranchResponse> GetById(int id)
-        {
-            var entity = await _context.Branches
-                .Include(b => b.City)
-                .FirstOrDefaultAsync(b => b.Id == id)
-                ?? throw new KeyNotFoundException("Branch not found.");
-
-            return MapToDto(entity);
-        }
         protected override IQueryable<Branch> AddInclude(IQueryable<Branch> query)
         {
             return query
                 .Include(b => b.City);
         }
-        public override async Task<BranchResponse> Update(int id, BranchUpdate request)
+        // Hidden, not deleted: its sales, loans and reports stay.
+        public override async Task<bool> Delete(int id)
         {
-            var entity = await _context.Branches
-                .Include(b => b.City)
-                .FirstOrDefaultAsync(b => b.Id == id)
-                ?? throw new Exception("Branch not found.");
+            // A hold that already ran out is still the customer's doing, so it is settled first.
+            await _reservations.ExpirePendingReservationsAsync();
 
-            MapToEntity(request, entity);
-            await _context.SaveChangesAsync();
-            await _context.Entry(entity).Reference(b => b.City).LoadAsync();
-            return MapToDto(entity);
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            var removed = await _context.Branches.Where(b => b.Id == id && !b.IsRemoved)
+                .ExecuteUpdateAsync(set => set.SetProperty(b => b.IsRemoved, true));
+            if (removed == 0) return false;
+
+            await _context.AvailabilityAlerts.Where(a => a.BranchId == id).ExecuteDeleteAsync();
+            await _context.RestockRequests
+                .Where(r => r.BranchId == id && r.Status == RestockRequestStatus.Pending)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, RestockRequestStatus.Rejected));
+
+            await transaction.CommitAsync();
+            return true;
         }
+
         public async Task<BranchReportResponse> GetBranchReportAsync(BranchReportRequest req)
         {
             var branch = await _context.Branches.FindAsync(req.BranchId)
@@ -102,18 +105,6 @@ namespace Knjigoteka.Services.Services
         }
 
 
-        public override async Task<BranchResponse> Insert(BranchInsert request)
-        {
-            var entity = MapToEntity(request);
-            await _context.Set<Branch>().AddAsync(entity);
-            await _context.SaveChangesAsync();
-
-            var reloaded = await _context.Branches
-                .Include(b => b.City)
-                .FirstOrDefaultAsync(b => b.Id == entity.Id);
-
-            return MapToDto(reloaded!);
-        }
         protected override BranchResponse MapToDto(Branch entity) => new()
         {
             Id = entity.Id,

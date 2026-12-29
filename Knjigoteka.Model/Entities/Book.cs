@@ -35,8 +35,12 @@ namespace Knjigoteka.Model.Entities
         [Precision(18, 2)]
         [Range(0.01, 10000.00)]
         public decimal Price { get; set; }
-        public byte[]? BookImage { get; set; } = null!;
-        public string? BookImageContentType { get; set; }
+        // Worked out by the database from the cover, so a list knows without reading any.
+        public bool HasCover { get; private set; }
+        public BookCover? Cover { get; set; }
+
+        // Removed from the catalogue. The row stays, so past orders, sales and loans still know the book.
+        public bool IsRemoved { get; set; }
         [ForeignKey(nameof(GenreId))]
         public Genre Genre { get; set; } = null!;
         [ForeignKey(nameof(LanguageId))]

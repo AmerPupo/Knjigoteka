@@ -32,8 +32,7 @@ namespace Knjigoteka.Services.Services
             if (exists)
                 throw new InvalidOperationException("You already have an availability alert for this book.");
 
-            var bookBranch = await _context.BookBranches
-                .FirstOrDefaultAsync(bb => bb.BookId == dto.BookId && bb.BranchId == dto.BranchId);
+            var bookBranch = await _context.Shelf(dto.BranchId, dto.BookId).OnOffer().FirstOrDefaultAsync();
 
             if (bookBranch == null || !bookBranch.SupportsLoans)
                 throw new InvalidOperationException("This book can't be borrowed at the selected branch.");

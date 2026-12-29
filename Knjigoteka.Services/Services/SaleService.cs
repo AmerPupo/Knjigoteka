@@ -39,7 +39,7 @@ public class SaleService : ISaleService
         // Always in the same order, so two sales of the same books can't wait for each other forever.
         foreach (var item in request.Items.OrderBy(i => i.BookId))
         {
-            var shelf = _db.BookBranches.Where(b => b.BranchId == branchId && b.BookId == item.BookId);
+            var shelf = _db.Shelf(branchId, item.BookId).OnOffer();
 
             // The database checks and takes in one step, so the last copy can't be sold twice.
             var taken = await shelf

@@ -53,7 +53,7 @@ public class LoanService : ILoanService
                 ?? throw new InvalidOperationException("No customer has this email address.");
             bookId = req.BookId;
 
-            var shelf = _context.Shelf(branchId, bookId).Where(bb => bb.SupportsLoans);
+            var shelf = _context.Shelf(branchId, bookId).OnOffer().Where(bb => bb.SupportsLoans);
             if (!await shelf.AnyAsync())
                 throw new InvalidOperationException("Book is not borrowable at this branch.");
             await _reservations.EnsureCanHoldAsync(customerId, bookId, "This customer already has");
@@ -90,9 +90,11 @@ public class LoanService : ILoanService
     {
         var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
 
-        var loan = await _context.Loans.AsNoTracking().FirstOrDefaultAsync(l => l.Id == loanId);
+        var loan = await _context.Loans.AsNoTracking().Include(l => l.Branch).FirstOrDefaultAsync(l => l.Id == loanId);
 
-        if (loan == null || loan.BranchId != branchId) return false;
+        // A removed branch may have no staff left, so its books come back at any branch.
+        // shortcut: the copy counts on the removed branch's shelf; counting it here needs stock transfers.
+        if (loan == null || (loan.BranchId != branchId && !loan.Branch.IsRemoved)) return false;
 
         var returnedAt = _time.GetUtcNow().UtcDateTime;
         await using (var transaction = await _context.Database.BeginTransactionAsync())
@@ -112,7 +114,7 @@ public class LoanService : ILoanService
         }
 
         var alerts = await _context.AvailabilityAlerts
-           .Where(a => a.BookId == loan.BookId && a.BranchId == branchId)
+           .Where(a => a.BookId == loan.BookId && a.BranchId == loan.BranchId)
            .Include(a => a.Customer)
            .ToListAsync();
 
@@ -142,7 +144,9 @@ public class LoanService : ILoanService
         var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
         var items = await _context.Loans
             .Include(l => l.Book).Include(l => l.Branch).Include(l => l.Customer)
-            .Where(l => l.CustomerId == customerId && l.BranchId == branchId)
+            // and what is still out from a removed branch, so it can be returned here
+            .Where(l => l.CustomerId == customerId
+                && (l.BranchId == branchId || (l.Branch.IsRemoved && l.ReturnedAt == null)))
             .OrderByDescending(l => l.BorrowedAt)
             .ToListAsync();
         return items.Select(MapToDto).ToList();

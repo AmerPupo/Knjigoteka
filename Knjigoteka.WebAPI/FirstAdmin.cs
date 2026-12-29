@@ -57,9 +57,4 @@ namespace Knjigoteka.WebAPI
             await db.SaveChangesAsync();
         }
     }
-
-    internal static class RoleIds
-    {
-        public const int Admin = 1, Employee = 2, Customer = 3;
-    }
 }

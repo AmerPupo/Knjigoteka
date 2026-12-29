@@ -1,5 +1,6 @@
 using Knjigoteka.Model.Entities;
 using Knjigoteka.Services.Database;
+using Knjigoteka.Services.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Knjigoteka.WebAPI
@@ -48,8 +49,8 @@ namespace Knjigoteka.WebAPI
             db.Cities.AddRange(cities);
             await db.SaveChangesAsync();
 
-            var tuzla = new Branch { Name = "Tuzla", Address = "Zlatnih ljiljana 1", CityId = cities[0].Id, PhoneNumber = "035-123-456" };
-            var sarajevo = new Branch { Name = "Sarajevo", Address = "Titova 22", CityId = cities[1].Id, PhoneNumber = "033-987-654" };
+            var tuzla = new Branch { Name = "Tuzla", Address = "Zlatnih ljiljana 1", CityId = cities[0].Id, PhoneNumber = "035-123-456", OpeningTime = new(8, 0), ClosingTime = new(20, 0) };
+            var sarajevo = new Branch { Name = "Sarajevo", Address = "Titova 22", CityId = cities[1].Id, PhoneNumber = "033-987-654", OpeningTime = new(8, 0), ClosingTime = new(20, 0) };
             db.Branches.AddRange(tuzla, sarajevo);
             await db.SaveChangesAsync();
 
@@ -82,7 +83,7 @@ namespace Knjigoteka.WebAPI
                             Price = 21,
                             WarehouseStock = 14,
                             ShortDescription = "A cult novel and philosophical drama.",
-                            BookImage = Cover(env, "dervis.jpg")
+                            Cover = CoverOf(env, "dervis.jpg")
                         },
                         new Book {
                             Title = "Na Drini ćuprija",
@@ -94,7 +95,7 @@ namespace Knjigoteka.WebAPI
                             Price = 19,
                             WarehouseStock = 10,
                             ShortDescription = "An epic about a bridge and a town.",
-                            BookImage = Cover(env, "cuprija.jpg")
+                            Cover = CoverOf(env, "cuprija.jpg")
                         },
                         new Book {
                             Title = "Prokleta avlija",
@@ -106,7 +107,7 @@ namespace Knjigoteka.WebAPI
                             Price = 18,
                             WarehouseStock = 7,
                             ShortDescription = "A novel about prison and guilt.",
-                            BookImage = Cover(env, "avlija.jpg")
+                            Cover = CoverOf(env, "avlija.jpg")
                         },
                         new Book {
                             Title = "The Great Gatsby",
@@ -118,7 +119,7 @@ namespace Knjigoteka.WebAPI
                             Price = 25,
                             WarehouseStock = 12,
                             ShortDescription = "A cult novel about wealth and ruin in the Jazz Age.",
-                            BookImage = Cover(env, "gatsby.jpg")
+                            Cover = CoverOf(env, "gatsby.jpg")
                         },
                         new Book {
                             Title = "1984",
@@ -130,7 +131,7 @@ namespace Knjigoteka.WebAPI
                             Price = 20,
                             WarehouseStock = 16,
                             ShortDescription = "A dystopian novel about totalitarian control and the loss of freedom.",
-                            BookImage = Cover(env, "1984.jpg")
+                            Cover = CoverOf(env, "1984.jpg")
                         }
             ];
             db.Books.AddRange(books);
@@ -230,10 +231,10 @@ namespace Knjigoteka.WebAPI
             await db.SaveChangesAsync();
         }
 
-        private static byte[]? Cover(IWebHostEnvironment env, string fileName)
+        private static BookCover? CoverOf(IWebHostEnvironment env, string fileName)
         {
             var path = Path.Combine(env.ContentRootPath, "wwwroot", "pics", fileName);
-            return File.Exists(path) ? File.ReadAllBytes(path) : null;
+            return File.Exists(path) ? CoverImage.From(File.ReadAllBytes(path)) : null;
         }
     }
 }

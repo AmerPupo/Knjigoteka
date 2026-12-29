@@ -102,16 +102,20 @@ namespace Knjigoteka.Services.Services
         }
         public override async Task<RestockRequestResponse> Insert(RestockRequestCreate request)
         {
+            if (await _context.Branches.AnyAsync(b => b.Id == _accountContext.BranchId && b.IsRemoved))
+                throw new RefusedException("This branch has been removed.");
+
             var warehouseStock = await _context.Books
-                .Where(b => b.Id == request.BookId)
-                .Select(b => b.WarehouseStock)
-                .FirstOrDefaultAsync();
+                .Where(b => b.Id == request.BookId && !b.IsRemoved)
+                .Select(b => (int?)b.WarehouseStock)
+                .FirstOrDefaultAsync()
+                ?? throw new RefusedException("This book isn't in the catalogue.");
 
             if (warehouseStock < request.QuantityRequested)
-                throw new Exception($"Not enough copies in the central warehouse. At most {warehouseStock} available.");
+                throw new RefusedException($"Not enough copies in the central warehouse. At most {warehouseStock} available.");
 
             if (request.QuantityRequested <= 0)
-                throw new Exception("The number of copies must be greater than zero.");
+                throw new RefusedException("The number of copies must be greater than zero.");
 
             var entity = MapToEntity(request);
             _context.RestockRequests.Add(entity);

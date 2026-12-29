@@ -8,6 +8,7 @@ namespace Knjigoteka.Services.Database
         public DatabaseContext(DbContextOptions options) : base(options) { }
 
         public DbSet<Book> Books { get; set; } = null!;
+        public DbSet<BookCover> BookCovers { get; set; } = null!;
         public DbSet<BookBranch> BookBranches { get; set; } = null!;
         public DbSet<Loan> Loans { get; set; } = null!;
         public DbSet<Branch> Branches { get; set; } = null!;
@@ -87,7 +88,37 @@ namespace Knjigoteka.Services.Database
                 .OnDelete(DeleteBehavior.Restrict);
             IgnoreCapitals(modelBuilder);
             RefuseNegativeStock(modelBuilder);
+            KeepWhatIsInUse(modelBuilder);
+            KeepCoversApart(modelBuilder);
             base.OnModelCreating(modelBuilder);
+        }
+
+        // By default, deleting a genre would delete its books with it, and their loans and sales.
+        private static void KeepWhatIsInUse(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Book>().HasOne(b => b.Genre).WithMany(g => g.Books)
+                .HasForeignKey(b => b.GenreId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Book>().HasOne(b => b.Language).WithMany(l => l.Books)
+                .HasForeignKey(b => b.LanguageId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Branch>().HasOne(b => b.City).WithMany()
+                .HasForeignKey(b => b.CityId).OnDelete(DeleteBehavior.Restrict);
+        }
+
+        // A cover shares its book's row but is an entity of its own, so loading a book never loads the picture.
+        private static void KeepCoversApart(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Book>().Property(b => b.HasCover)
+                .HasComputedColumnSql("\"BookImage\" IS NOT NULL", stored: true);
+
+            modelBuilder.Entity<BookCover>(cover =>
+            {
+                cover.ToTable("Books");
+                cover.HasKey(c => c.BookId);
+                cover.Property(c => c.BookId).HasColumnName("Id");
+                cover.Property(c => c.Image).HasColumnName("BookImage");
+                cover.Property(c => c.ContentType).HasColumnName("BookImageContentType");
+                cover.HasOne<Book>().WithOne(b => b.Cover).HasForeignKey<BookCover>(c => c.BookId);
+            });
         }
 
         // Whatever the code does, the database itself never holds less than no copies.

@@ -45,12 +45,16 @@ namespace Knjigoteka.Services.Services
 
         public virtual async Task<T> GetById(int id)
         {
-            var entity = await _context.Set<TEntity>().FindAsync(id);
-            if (entity == null)
-                return null;
+            // Read afresh, so it also shows what the database worked out while saving.
+            var entity = await Findable(id).AsNoTracking().FirstOrDefaultAsync()
+                ?? throw new KeyNotFoundException();
 
-            return MapToDto(entity!);
+            return MapToDto(entity);
         }
+
+        // With the same related records as a list, and what a list hides isn't found by its id either.
+        protected IQueryable<TEntity> Findable(int id) =>
+            ApplyFilter(AddInclude(_context.Set<TEntity>()), null).Where(e => EF.Property<int>(e, "Id") == id);
 
         protected virtual IQueryable<TEntity> ApplyFilter(IQueryable<TEntity> query, TSearch? search)
         {
