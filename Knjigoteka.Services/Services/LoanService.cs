@@ -53,6 +53,7 @@ public class LoanService : ILoanService
                 ?? throw new InvalidOperationException("No customer has this email address.");
             bookId = req.BookId;
 
+            await _context.EnsureNotClosingAsync(branchId);
             var shelf = _context.Shelf(branchId, bookId).OnOffer().Where(bb => bb.SupportsLoans);
             if (!await shelf.AnyAsync())
                 throw new InvalidOperationException("Book is not borrowable at this branch.");
@@ -107,7 +108,7 @@ public class LoanService : ILoanService
 
             await _context.Shelf(loan.BranchId, loan.BookId).ReturnLibraryCopyAsync();
 
-            if (returnedAt > loan.DueDate)
+            if (returnedAt > loan.DueDate && !loan.Branch.IsRemoved)
                 await _penaltyPointService.AddAsync(loan.CustomerId, "Returned after the due date", returnedAt);
 
             await transaction.CommitAsync();
@@ -212,7 +213,9 @@ public class LoanService : ILoanService
         DueDate = l.DueDate,
         ReturnedAt = l.ReturnedAt,
         ReturnedAfterDueDate = l.ReturnedAfterDueDate,
-        IsOverdue = l.ReturnedAt == null && l.DueDate < _time.GetUtcNow().UtcDateTime,
+        IsOverdue = l.ReturnedAt == null && l.DueDate < _time.GetUtcNow().UtcDateTime && l.Branch?.IsRemoved != true,
+        BranchClosesAt = l.Branch?.ClosesAt,
+        CanKeep = l.ReturnedAt == null && l.Branch?.IsRemoved == true,
         PhotoEndpoint = $"/api/books/{l.BookId}/photo",
     };
 }

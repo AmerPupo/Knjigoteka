@@ -14,6 +14,8 @@ namespace Knjigoteka.Services.Interfaces
         : ICRUDService<BranchResponse, BranchSearchObject, BranchInsert, BranchUpdate>
     {
         Task<BranchReportResponse> GetBranchReportAsync(BranchReportRequest req);
+        Task<BranchResponse> AnnounceClosingAsync(int id);
+        Task<bool> WithdrawClosingAsync(int id);
 
     }
 }

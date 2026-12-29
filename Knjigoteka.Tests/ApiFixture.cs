@@ -166,6 +166,16 @@ public class ApiFixture : IAsyncLifetime
         ["closingTime"] = "20:00:00",
     };
 
+    /// <summary>Gives the closing notice as if it had been a week ago, so the branch can be removed now.</summary>
+    public async Task GiveClosingNoticeAWeekAgo(int branch)
+    {
+        var admin = await Admin();
+        var stopped = Clock.StoppedAt;
+        Clock.StoppedAt = Clock.GetUtcNow().AddDays(-7);
+        (await admin.PostAsync($"/api/Branches/{branch}/closing-notice", null)).EnsureSuccessStatusCode();
+        Clock.StoppedAt = stopped;
+    }
+
     /// <summary>Moves copies from the central warehouse to the employee's branch, the way staff do it.</summary>
     public async Task Restock(HttpClient employee, int bookId, int copiesForSale, int libraryCopies = 0)
     {

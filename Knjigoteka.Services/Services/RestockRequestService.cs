@@ -102,8 +102,7 @@ namespace Knjigoteka.Services.Services
         }
         public override async Task<RestockRequestResponse> Insert(RestockRequestCreate request)
         {
-            if (await _context.Branches.AnyAsync(b => b.Id == _accountContext.BranchId && b.IsRemoved))
-                throw new RefusedException("This branch has been removed.");
+            await _context.EnsureNotClosingAsync(_accountContext.BranchId ?? throw new UnauthorizedAccessException());
 
             var warehouseStock = await _context.Books
                 .Where(b => b.Id == request.BookId && !b.IsRemoved)

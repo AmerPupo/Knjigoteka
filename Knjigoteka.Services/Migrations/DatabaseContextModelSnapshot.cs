@@ -239,6 +239,9 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<int>("CityId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("ClosingAnnouncedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<TimeOnly>("ClosingTime")
                         .HasColumnType("time without time zone");
 

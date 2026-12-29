@@ -78,6 +78,8 @@ public class SaleTests(ApiFixture api)
         await api.Restock(employee.App, book, copiesForSale: 1);
         var sale = (await employee.App.Create("/api/Sale", Sale((book, 1)))).Number();
 
+        await api.GiveClosingNoticeAWeekAgo(branch);
+
         var status = await admin.Status(HttpMethod.Delete, $"/api/Branches/{branch}");
 
         Assert.Equal(HttpStatusCode.NoContent, status); // hidden, not deleted

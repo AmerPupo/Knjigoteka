@@ -32,6 +32,7 @@ namespace Knjigoteka.Services.Services
             if (exists)
                 throw new InvalidOperationException("You already have an availability alert for this book.");
 
+            await _context.EnsureNotClosingAsync(dto.BranchId);
             var bookBranch = await _context.Shelf(dto.BranchId, dto.BookId).OnOffer().FirstOrDefaultAsync();
 
             if (bookBranch == null || !bookBranch.SupportsLoans)

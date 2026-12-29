@@ -16,6 +16,8 @@ namespace Knjigoteka.Model.Responses
         public string PhoneNumber { get; set; } = null!;
         public TimeOnly OpeningTime { get; set; } = TimeOnly.MinValue!;
         public TimeOnly ClosingTime { get; set; } = TimeOnly.MinValue!;
+        /// <summary>Set once a closing notice is given: the earliest the branch can be removed.</summary>
+        public DateTime? ClosesAt { get; set; }
 
     }
 }

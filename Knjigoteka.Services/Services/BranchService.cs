@@ -13,9 +13,14 @@ namespace Knjigoteka.Services.Services
         : BaseCRUDService<BranchResponse, BranchSearchObject, BranchInsert, BranchUpdate, Branch>, IBranchService
     {
         private readonly IReservationService _reservations;
+        private readonly TimeProvider _time;
 
-        public BranchService(DatabaseContext context, IReservationService reservations) : base(context) =>
+        public BranchService(DatabaseContext context, IReservationService reservations, TimeProvider time)
+            : base(context)
+        {
             _reservations = reservations;
+            _time = time;
+        }
 
         protected override IQueryable<Branch> ApplyFilter(IQueryable<Branch> query, BranchSearchObject? search)
         {
@@ -34,23 +39,44 @@ namespace Knjigoteka.Services.Services
             return query
                 .Include(b => b.City);
         }
+        public async Task<BranchResponse> AnnounceClosingAsync(int id)
+        {
+            var now = _time.GetUtcNow().UtcDateTime;
+            await using (var transaction = await _context.Database.BeginTransactionAsync())
+            {
+                // Only the first notice counts, so saying it again doesn't put the date off.
+                var announced = await _context.Branches
+                    .Where(b => b.Id == id && !b.IsRemoved && b.ClosingAnnouncedAt == null)
+                    .ExecuteUpdateAsync(set => set.SetProperty(b => b.ClosingAnnouncedAt, now));
+                if (announced > 0)
+                {
+                    await _context.AvailabilityAlerts.Where(a => a.BranchId == id).ExecuteDeleteAsync();
+                    await _context.CancelRestocksAsync(r => r.BranchId == id);
+                }
+                await transaction.CommitAsync();
+            }
+            return await GetById(id); // 404 for a branch that isn't there
+        }
+
+        public async Task<bool> WithdrawClosingAsync(int id) =>
+            await _context.Branches.Where(b => b.Id == id && !b.IsRemoved)
+                .ExecuteUpdateAsync(set => set.SetProperty(b => b.ClosingAnnouncedAt, (DateTime?)null)) > 0;
+
         // Hidden, not deleted: its sales, loans and reports stay.
         public override async Task<bool> Delete(int id)
         {
-            // A hold that already ran out is still the customer's doing, so it is settled first.
+            var branch = await Findable(id).FirstOrDefaultAsync();
+            if (branch == null) return false;
+            if (branch.ClosesAt is not { } closesAt || closesAt > _time.GetUtcNow().UtcDateTime)
+                throw new RefusedException("A branch can be removed a week after its closing notice.");
+
+            // A hold that already ran out is settled first, so it doesn't count as waiting.
             await _reservations.ExpirePendingReservationsAsync();
+            if (await _context.Reservations.AnyAsync(r => r.BranchId == id && r.Status == ReservationStatus.Pending))
+                throw new RefusedException("Cancel the reservations waiting at this branch first.");
 
-            await using var transaction = await _context.Database.BeginTransactionAsync();
-            var removed = await _context.Branches.Where(b => b.Id == id && !b.IsRemoved)
-                .ExecuteUpdateAsync(set => set.SetProperty(b => b.IsRemoved, true));
-            if (removed == 0) return false;
-
-            await _context.AvailabilityAlerts.Where(a => a.BranchId == id).ExecuteDeleteAsync();
-            await _context.RestockRequests
-                .Where(r => r.BranchId == id && r.Status == RestockRequestStatus.Pending)
-                .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, RestockRequestStatus.Rejected));
-
-            await transaction.CommitAsync();
+            branch.IsRemoved = true;
+            await _context.SaveChangesAsync();
             return true;
         }
 
@@ -114,7 +140,8 @@ namespace Knjigoteka.Services.Services
             Address = entity.Address,
             PhoneNumber = entity.PhoneNumber,
             OpeningTime = entity.OpeningTime,
-            ClosingTime = entity.ClosingTime
+            ClosingTime = entity.ClosingTime,
+            ClosesAt = entity.ClosesAt
         };
 
         protected override Branch MapToEntity(BranchInsert request) => new()

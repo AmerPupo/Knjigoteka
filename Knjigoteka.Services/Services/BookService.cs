@@ -67,9 +67,7 @@ namespace Knjigoteka.Services.Services
 
             await _context.CartItems.Where(c => c.BookId == id).ExecuteDeleteAsync();
             await _context.AvailabilityAlerts.Where(a => a.BookId == id).ExecuteDeleteAsync();
-            await _context.RestockRequests
-                .Where(r => r.BookId == id && r.Status == RestockRequestStatus.Pending)
-                .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, RestockRequestStatus.Rejected));
+            await _context.CancelRestocksAsync(r => r.BookId == id);
 
             await transaction.CommitAsync();
             return true;

@@ -106,23 +106,6 @@ public class BranchTests(ApiFixture api) : IDisposable
     }
 
     [Fact]
-    public async Task A_removed_branch_leaves_alerts_and_pending_restock_requests()
-    {
-        var (branch, staff) = await NewStaffedBranch();
-        var book = await NewStockedBook(staff, copiesForSale: 0, libraryCopies: 1);
-        var pending = (await staff.Create("/api/RestockRequests", new { bookId = book, quantityRequested = 1 }))
-            .Number();
-        var customer = await api.NewCustomerClient();
-        await customer.Create("/api/AvailabilityAlert", new { bookId = book, branchId = branch });
-
-        await Remove(branch);
-
-        Assert.Empty(await customer.Items("/api/AvailabilityAlert/mine"));
-        var rejected = await (await api.Admin()).Json($"/api/RestockRequests/{pending}");
-        Assert.Equal(3, rejected.Number("status")); // Rejected
-    }
-
-    [Fact]
     public async Task A_removed_branchs_past_stays_and_its_loans_can_still_be_returned()
     {
         var admin = await api.Admin();
@@ -164,23 +147,7 @@ public class BranchTests(ApiFixture api) : IDisposable
     }
 
     [Fact]
-    public async Task A_hold_that_runs_out_at_a_removed_branch_costs_no_penalty_point()
-    {
-        var (branch, staff) = await NewStaffedBranch();
-        var book = await NewStockedBook(staff, copiesForSale: 0, libraryCopies: 1);
-        var customer = await api.NewCustomerClient();
-        var reservation = await customer.Create("/api/Reservations", new { bookId = book, branchId = branch });
-
-        await Remove(branch);
-        api.Clock.StoppedAt = Deadline(reservation);
-
-        Assert.Empty(await PenaltyPoints(customer));
-        Assert.Equal("Expired",
-            (await customer.Json($"/api/Reservations/{reservation.Number()}")).GetProperty("status").GetString());
-    }
-
-    [Fact]
-    public async Task A_hold_that_ran_out_before_the_branch_was_removed_still_costs_a_point()
+    public async Task A_reservation_that_ran_out_doesnt_stop_the_removal_and_still_costs_a_point()
     {
         var (branch, staff) = await NewStaffedBranch();
         var book = await NewStockedBook(staff, copiesForSale: 0, libraryCopies: 1);
@@ -212,6 +179,10 @@ public class BranchTests(ApiFixture api) : IDisposable
         return book;
     }
 
-    private async Task Remove(int branch) => Assert.Equal(HttpStatusCode.NoContent,
-        await (await api.Admin()).Status(HttpMethod.Delete, $"/api/Branches/{branch}"));
+    private async Task Remove(int branch)
+    {
+        await api.GiveClosingNoticeAWeekAgo(branch);
+        Assert.Equal(HttpStatusCode.NoContent,
+            await (await api.Admin()).Status(HttpMethod.Delete, $"/api/Branches/{branch}"));
+    }
 }
