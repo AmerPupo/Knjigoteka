@@ -132,6 +132,10 @@ namespace Knjigoteka.Services.Services
             await _context.Database.ExecuteSqlAsync(
                 $"""SELECT 1 FROM "Accounts" WHERE "Id" = {customerId} FOR NO KEY UPDATE""");
 
+            var now = _time.GetUtcNow().UtcDateTime;
+            if (await _context.Loans.AnyAsync(l => l.CustomerId == customerId && l.ReturnedAt == null && l.DueDate < now))
+                throw new InvalidOperationException($"{whoHas} an overdue loan.");
+
             var heldBookIds = await _context.Reservations
                 .Where(r => r.CustomerId == customerId && r.Status == ReservationStatus.Pending)
                 .Select(r => r.BookId)
@@ -143,9 +147,8 @@ namespace Knjigoteka.Services.Services
                 throw new InvalidOperationException($"{whoHas} {MaxHeldPerCustomer} library copies, counting reservations and loans.");
         }
 
-        public async Task<bool> ClaimAsync(int id, int customerId, int bookId, int branchId) =>
+        public async Task<bool> ClaimAsync(int id) =>
             await StillWaiting(id)
-                .Where(r => r.CustomerId == customerId && r.BookId == bookId && r.BranchId == branchId)
                 .ExecuteUpdateAsync(set => set
                     .SetProperty(r => r.Status, ReservationStatus.Claimed)
                     .SetProperty(r => r.ClaimedAt, _time.GetUtcNow().UtcDateTime)) > 0;
