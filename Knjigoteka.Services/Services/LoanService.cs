@@ -179,9 +179,13 @@ public class LoanService : ILoanService
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        // Only the call that removes a loan still out gives its copy back.
+        // Only the call that removes a loan still out decides what happens to its copy.
         if (await mine.Where(l => l.ReturnedAt == null).ExecuteDeleteAsync() > 0)
-            await _context.Shelf(loan.BranchId, loan.BookId).ReturnLibraryCopyAsync();
+        {
+            // A pickup undone in time waits again and keeps holding the copy. Otherwise the copy goes back.
+            if (loan.ReservationId is not int reservationId || !await _reservations.UnclaimAsync(reservationId))
+                await _context.Shelf(loan.BranchId, loan.BookId).ReturnLibraryCopyAsync();
+        }
         else
             await mine.ExecuteDeleteAsync();
 

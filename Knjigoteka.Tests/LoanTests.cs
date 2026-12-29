@@ -133,6 +133,40 @@ public class LoanTests(ApiFixture api) : IDisposable
         Assert.Empty(await customer.Items("/api/Loans/mine"));
     }
 
+    [Fact]
+    public async Task Undoing_a_pickup_puts_the_reservation_back_to_waiting()
+    {
+        var (book, branch) = await NewLibraryBook(copies: 1);
+        var employee = await api.Employee();
+        var customer = await api.NewCustomerClient();
+        var reservation = await customer.Create("/api/Reservations", new { bookId = book, branchId = branch });
+        var pickUp = new { reservationId = reservation.Number() };
+        var loan = await employee.Create("/api/Loans", pickUp);
+
+        Assert.Equal(HttpStatusCode.OK, await employee.Status(HttpMethod.Delete, $"/api/Loans/{loan.Number()}"));
+
+        var waiting = Assert.Single(await customer.Items("/api/Reservations"));
+        Assert.Equal("Pending", waiting.GetProperty("status").GetString());
+        Assert.Equal(0, await FreeCopies(book, branch)); // still held for them
+        await employee.Create("/api/Loans", pickUp);
+    }
+
+    [Fact]
+    public async Task Undoing_a_pickup_after_the_48_hours_frees_the_copy_and_costs_nothing()
+    {
+        var (book, branch) = await NewLibraryBook(copies: 1);
+        var employee = await api.Employee();
+        var customer = await api.NewCustomerClient();
+        var reservation = await customer.Create("/api/Reservations", new { bookId = book, branchId = branch });
+        var loan = await employee.Create("/api/Loans", new { reservationId = reservation.Number() });
+        api.Clock.StoppedAt = Time(reservation, "pickupDeadline").AddSeconds(1);
+
+        Assert.Equal(HttpStatusCode.OK, await employee.Status(HttpMethod.Delete, $"/api/Loans/{loan.Number()}"));
+
+        Assert.Equal(1, await FreeCopies(book, branch));
+        Assert.Empty(await customer.Items($"/api/penalty-points/{(await Me(customer)).Id}"));
+    }
+
     // A whole moment: Postgres stores times less finely than .NET, so "exactly on the due date" needs one.
     private DateTimeOffset StopClockAtMidnight()
     {

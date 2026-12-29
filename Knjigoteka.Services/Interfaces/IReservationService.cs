@@ -17,5 +17,8 @@ namespace Knjigoteka.Services.Interfaces
 
         /// <summary>Marks the reservation picked up. False if it is no longer waiting.</summary>
         Task<bool> ClaimAsync(int id);
+
+        /// <summary>Puts a picked-up reservation back to waiting. False if its 48 hours are over.</summary>
+        Task<bool> UnclaimAsync(int id);
     }
 }

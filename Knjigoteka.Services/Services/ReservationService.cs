@@ -153,6 +153,17 @@ namespace Knjigoteka.Services.Services
                     .SetProperty(r => r.Status, ReservationStatus.Claimed)
                     .SetProperty(r => r.ClaimedAt, _time.GetUtcNow().UtcDateTime)) > 0;
 
+        // The opposite of claiming, for a pickup recorded by mistake.
+        public async Task<bool> UnclaimAsync(int id)
+        {
+            var reservedAfter = _time.GetUtcNow().UtcDateTime - Reservation.PickupWindow;
+            return await _context.Reservations
+                .Where(r => r.Id == id && r.Status == ReservationStatus.Claimed && r.ReservedAt > reservedAfter)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(r => r.Status, ReservationStatus.Pending)
+                    .SetProperty(r => r.ClaimedAt, (DateTime?)null)) > 0;
+        }
+
         // Not yet picked up and inside its 48 hours, judged by the database at the moment of the change.
         private IQueryable<Reservation> StillWaiting(int id)
         {
