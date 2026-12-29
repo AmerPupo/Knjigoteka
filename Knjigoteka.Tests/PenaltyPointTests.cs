@@ -25,6 +25,8 @@ public class PenaltyPointTests(ApiFixture api) : IDisposable
         Assert.Single(await Points(customer));
         api.Clock.StoppedAt = ends;
         Assert.Empty(await Points(customer));
+        api.Clock.StoppedAt = ends.AddSeconds(1);
+        Assert.Empty(await Points(customer));
     }
 
     [Fact]

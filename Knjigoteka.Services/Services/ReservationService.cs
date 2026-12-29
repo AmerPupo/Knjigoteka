@@ -193,7 +193,7 @@ namespace Knjigoteka.Services.Services
         }
 
         // Every reservation past its deadline: the copy goes back and the customer gets a penalty point.
-        // Whatever shows reservations or branch stock, or lends a library copy, calls this first,
+        // Whatever shows reservations, penalty points or branch stock, or lends a library copy, calls this first,
         // so nothing waits for a job to run.
         // Safe to call any number of times, also at the same moment.
         public async Task<int> ExpirePendingReservationsAsync()
