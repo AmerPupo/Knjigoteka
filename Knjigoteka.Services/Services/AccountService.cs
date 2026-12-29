@@ -82,7 +82,7 @@ public class AccountService : IAccountService
             FirstName = dto.FirstName,
             LastName = dto.LastName,
             Email = dto.Email,
-            RoleId = 3
+            RoleId = RoleIds.Customer
         };
         account.PasswordHash = hasher.HashPassword(account, dto.Password);
 

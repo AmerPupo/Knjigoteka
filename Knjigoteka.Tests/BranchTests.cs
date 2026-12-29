@@ -15,7 +15,7 @@ public class BranchTests(ApiFixture api) : IDisposable
     public async Task An_admin_adds_and_edits_a_branch_with_its_address_phone_and_opening_hours()
     {
         var admin = await api.Admin();
-        var request = await BranchRequest();
+        var request = await api.NewBranchRequest();
         var url = $"/api/Branches/{(await admin.Create("/api/Branches", request)).Number()}";
 
         var otherCity = (await admin.Create("/api/City", new { name = $"City {Guid.NewGuid():N}" })).Number();
@@ -45,7 +45,7 @@ public class BranchTests(ApiFixture api) : IDisposable
     public async Task A_branch_with_wrong_details_is_refused(string field, object? value)
     {
         var admin = await api.Admin();
-        var request = await BranchRequest();
+        var request = await api.NewBranchRequest();
         var url = $"/api/Branches/{(await admin.Create("/api/Branches", request)).Number()}";
         request[field] = value;
         if (value == null)
@@ -71,7 +71,7 @@ public class BranchTests(ApiFixture api) : IDisposable
         Assert.DoesNotContain(await admin.Items("/api/Branches?pageSize=1000"), b => b.Number() == branch);
         Assert.Equal(HttpStatusCode.NotFound, await admin.Status(HttpMethod.Get, $"/api/Branches/{branch}"));
         Assert.Equal(HttpStatusCode.NotFound,
-            await admin.Status(HttpMethod.Put, $"/api/Branches/{branch}", await BranchRequest()));
+            await admin.Status(HttpMethod.Put, $"/api/Branches/{branch}", await api.NewBranchRequest()));
         Assert.Equal(HttpStatusCode.NotFound, await admin.Status(HttpMethod.Delete, $"/api/Branches/{branch}"));
         Assert.Empty(await customer.Items($"/api/branches/inventory/availability/{book}"));
         Assert.Empty(await customer.Items($"/api/branches/inventory?branchId={branch}"));
@@ -198,16 +198,6 @@ public class BranchTests(ApiFixture api) : IDisposable
 
     private static async Task<List<JsonElement>> PenaltyPoints(HttpClient customer) =>
         await customer.Items($"/api/penalty-points/{(await customer.Json("/api/Account/me")).Number()}");
-
-    private async Task<Dictionary<string, object?>> BranchRequest() => new()
-    {
-        ["name"] = $"Branch {Guid.NewGuid():N}",
-        ["cityId"] = (await (await api.Admin()).Items("/api/City"))[0].Number(),
-        ["address"] = "Test 1",
-        ["phoneNumber"] = "035-000-000",
-        ["openingTime"] = "08:00:00",
-        ["closingTime"] = "20:00:00",
-    };
 
     private async Task<(int Branch, HttpClient Staff)> NewStaffedBranch()
     {

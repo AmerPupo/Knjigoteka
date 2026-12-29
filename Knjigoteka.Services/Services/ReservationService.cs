@@ -220,7 +220,7 @@ namespace Knjigoteka.Services.Services
                 if (marked == 0) continue;
 
                 await _context.Shelf(reservation.BranchId, reservation.BookId).ReturnLibraryCopyAsync();
-                // A removed branch can't be expected to hand the book over, so not coming costs nothing.
+                // Not going to a branch that has since been removed isn't held against anyone.
                 if (!await _context.Branches.AnyAsync(b => b.Id == reservation.BranchId && b.IsRemoved))
                     await _penaltyPointService.AddAsync(reservation.CustomerId, "Unclaimed reservation", deadline);
                 await transaction.CommitAsync();

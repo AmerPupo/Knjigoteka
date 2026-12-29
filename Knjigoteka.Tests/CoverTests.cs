@@ -105,6 +105,18 @@ public class CoverTests(ApiFixture api)
     }
 
     [Theory]
+    [InlineData("9789958002341")]
+    [InlineData("978-9958-00-234-1")]
+    [InlineData("080442957X")] // an ISBN-10's last character can be X
+    [InlineData("0-8044-2957-x")]
+    public async Task A_real_isbn_is_accepted(string isbn)
+    {
+        var book = await api.NewBook(0, new() { ["isbn"] = isbn });
+
+        Assert.Equal(isbn, (await (await api.Admin()).Json($"/api/Books/{book}")).GetProperty("isbn").GetString());
+    }
+
+    [Theory]
     [InlineData("title", "")]
     [InlineData("author", "")]
     [InlineData("shortDescription", "")]

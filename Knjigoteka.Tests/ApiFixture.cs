@@ -19,7 +19,7 @@ namespace Knjigoteka.Tests;
 /// <summary>The real API, running in memory against a new, empty Postgres in Docker.</summary>
 public class ApiFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17").Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:18").Build(); // the version online
     private WebApplicationFactory<Program> _api = null!;
 
     public const string AdminEmail = "owner@example.com";
@@ -150,18 +150,21 @@ public class ApiFixture : IAsyncLifetime
     /// <summary>A branch of its own, so a test can remove it.</summary>
     public async Task<int> NewBranch(int? cityId = null)
     {
-        var admin = await Admin();
-        var branch = await admin.Create("/api/Branches", new
-        {
-            name = $"Branch {Guid.NewGuid():N}",
-            cityId = cityId ?? (await admin.Items("/api/City"))[0].Number(),
-            address = "Test 1",
-            phoneNumber = "035-000-000",
-            openingTime = "08:00:00",
-            closingTime = "20:00:00",
-        });
-        return branch.Number();
+        var branch = await NewBranchRequest();
+        branch["cityId"] = cityId ?? branch["cityId"];
+        return (await (await Admin()).Create("/api/Branches", branch)).Number();
     }
+
+    /// <summary>What the admin's app sends to add a branch.</summary>
+    public async Task<Dictionary<string, object?>> NewBranchRequest() => new()
+    {
+        ["name"] = $"Branch {Guid.NewGuid():N}",
+        ["cityId"] = (await (await Admin()).Items("/api/City"))[0].Number(),
+        ["address"] = "Test 1",
+        ["phoneNumber"] = "035-000-000",
+        ["openingTime"] = "08:00:00",
+        ["closingTime"] = "20:00:00",
+    };
 
     /// <summary>Moves copies from the central warehouse to the employee's branch, the way staff do it.</summary>
     public async Task Restock(HttpClient employee, int bookId, int copiesForSale, int libraryCopies = 0)

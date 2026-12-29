@@ -20,7 +20,6 @@ namespace Knjigoteka.Model.Entities
         [Required]
         public int LanguageId { get; set; }
         [Required]
-        [RegularExpression(@"^(?=(?:[^0-9]*[0-9]){10}(?:(?:[^0-9]*[0-9]){3})?$)[\d-]+$", ErrorMessage = "Invalid ISBN format")]
         public string ISBN { get; set; } = null!;
         [CurrentYearRangeAttribute(0)]
         public int Year { get; set; }

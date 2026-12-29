@@ -16,7 +16,8 @@ namespace Knjigoteka.Model.Requests
         public string Author { get; set; } = null!;
         public int GenreId { get; set; }
         public int LanguageId { get; set; }
-        [Required, RegularExpression(@"^(?=(?:[^0-9]*[0-9]){10}(?:(?:[^0-9]*[0-9]){3})?$)[\d-]+$",
+        // 10 characters, the last of which may be X, or 13 digits. Hyphens may separate them.
+        [Required, RegularExpression(@"^(?:(?:[0-9]-?){9}[0-9Xx]|(?:[0-9]-?){12}[0-9])$",
             ErrorMessage = "An ISBN has 10 or 13 digits.")]
         public string ISBN { get; set; } = null!;
         [CurrentYearRange(0)]

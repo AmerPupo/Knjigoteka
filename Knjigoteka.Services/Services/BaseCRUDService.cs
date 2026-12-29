@@ -56,7 +56,11 @@ namespace Knjigoteka.Services.Services
             {
                 await _context.SaveChangesAsync();
             }
-            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+            // Postgres 18 answers a refused delete with "restrict violation", 17 with "foreign key violation".
+            catch (DbUpdateException e) when (e.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation
+            })
             {
                 throw new RefusedException(refusal);
             }
