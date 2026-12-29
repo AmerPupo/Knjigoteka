@@ -9,7 +9,7 @@ namespace Knjigoteka.Services.Interfaces
 {
     public interface IPenaltyPointService
     {
-        Task AddAsync(int customerId, string reason);
+        Task AddAsync(int customerId, string reason, DateTime? givenAt = null);
         Task<int> GetCountAsync(int customerId);
         Task<List<PenaltyPoint>> GetByCustomerAsync(int customerId);
     }

@@ -51,6 +51,7 @@ builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IReservationService, ReservationService>();
+builder.Services.AddSingleton(TimeProvider.System); // a test swaps in a clock it can stop
 builder.Services.AddScoped<IPenaltyPointService, PenaltyPointService>();
 builder.Services.AddScoped<IRestockRequestService, RestockRequestService>();
 builder.Services.AddScoped<IAvailabilityAlertService, AvailabilityAlertService>();
@@ -64,8 +65,6 @@ builder.Services.AddSingleton<IRabbitMQService, RabbitMQService>();
 Stripe.StripeConfiguration.ApiKey = builder.Configuration["Stripe:SecretKey"];
 builder.Services.AddScoped<StripeService>();
 
-
-builder.Services.AddHostedService<ReservationExpirationBackgroundService>();
 
 var jwtSettings = builder.Configuration.GetSection("Jwt");
 var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);

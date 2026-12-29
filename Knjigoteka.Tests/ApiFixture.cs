@@ -49,10 +49,15 @@ public class ApiFixture : IAsyncLifetime
 
         // With no queue the real service runs on empty settings, so a developer's .env can't give it one.
         _api = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
-            host.ConfigureTestServices(services => services.AddSingleton<IRabbitMQService>(WithQueue
-                ? new FakeQueue()
-                : new RabbitMQService(new ConfigurationBuilder().Build()))));
+            host.ConfigureTestServices(services => services
+                .AddSingleton<TimeProvider>(Clock)
+                .AddSingleton<IRabbitMQService>(WithQueue
+                    ? new FakeQueue()
+                    : new RabbitMQService(new ConfigurationBuilder().Build()))));
     }
+
+    /// <summary>The clock the API reads for the 48 hours a reservation lasts.</summary>
+    public TestClock Clock { get; } = new();
 
     /// <summary>The owner's command, run the way the container runs it.</summary>
     public static Task ResetData() => Task.Run(() =>
@@ -189,6 +194,13 @@ public class ApiFixture : IAsyncLifetime
 }
 
 public record TestEmployee(HttpClient App, string Email, int AccountId, int EmployeeId);
+
+/// <summary>The real time, until a test stops the clock at a moment of its own.</summary>
+public class TestClock : TimeProvider
+{
+    public DateTimeOffset? StoppedAt { get; set; }
+    public override DateTimeOffset GetUtcNow() => StoppedAt ?? base.GetUtcNow();
+}
 
 /// <summary>The queue is faked: every message is taken and goes nowhere.</summary>
 public class FakeQueue : IRabbitMQService
