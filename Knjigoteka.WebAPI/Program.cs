@@ -60,7 +60,8 @@ builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 builder.Services.AddScoped<ICityService, CityService>();
 builder.Services.AddScoped<IRatingService, RatingService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
-builder.Services.AddSingleton<IRabbitMQService, RabbitMQService>();
+// A slow queue must not hold up the request that freed a copy.
+builder.Services.AddHttpClient<EmailQueue>(http => http.Timeout = TimeSpan.FromSeconds(5));
 // Without a key the API still starts and only card payments fail.
 var stripeKey = builder.Configuration["Stripe:SecretKey"];
 if (string.IsNullOrWhiteSpace(stripeKey))

@@ -2,7 +2,7 @@ using System.Net;
 
 namespace Knjigoteka.Tests;
 
-/// <summary>The API where no queue is set up, as it is online until the email service is built.</summary>
+/// <summary>The API where no queue is set up.</summary>
 [Collection(ApiCollection.Name)]
 public class QueueTests
 {

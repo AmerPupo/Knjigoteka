@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Knjigoteka.WebAPI\Knjigoteka.WebAPI.csproj" />
+    <ProjectReference Include="..\Knjigoteka.EmailService\Knjigoteka.EmailService.csproj" />
   </ItemGroup>
 
 </Project>

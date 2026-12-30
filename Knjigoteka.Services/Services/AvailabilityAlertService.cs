@@ -13,26 +13,34 @@ namespace Knjigoteka.Services.Services
     using Knjigoteka.Services.Interfaces;
     using Knjigoteka.Services.Utilities;
     using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.Logging;
 
     public class AvailabilityAlertService : IAvailabilityAlertService
     {
         private readonly DatabaseContext _context;
         private readonly IAccountContext _accountContext;
+        private readonly EmailQueue _emails;
+        private readonly ILogger<AvailabilityAlertService> _logger;
 
-        public AvailabilityAlertService(DatabaseContext context, IAccountContext accountContext)
+        public AvailabilityAlertService(DatabaseContext context, IAccountContext accountContext, EmailQueue emails,
+            ILogger<AvailabilityAlertService> logger)
         {
             _context = context;
             _accountContext = accountContext;
+            _emails = emails;
+            _logger = logger;
         }
 
         public async Task<AvailabilityAlertResponse> CreateAsync(AvailabilityAlertCreate dto)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            await _context.LockAccountAsync(_accountContext.AccountId); // a double tap makes one alert
+
             bool exists = await _context.AvailabilityAlerts.AnyAsync(
                 a => a.CustomerId == _accountContext.AccountId && a.BookId == dto.BookId && a.BranchId == dto.BranchId);
             if (exists)
                 throw new InvalidOperationException("You already have an availability alert for this book.");
 
-            await using var transaction = await _context.Database.BeginTransactionAsync();
             await _context.EnsureNotClosingAsync(dto.BranchId);
             var bookBranch = await _context.Shelf(dto.BranchId, dto.BookId).OnOffer().FirstOrDefaultAsync();
 
@@ -85,6 +93,33 @@ namespace Knjigoteka.Services.Services
             _context.AvailabilityAlerts.Remove(alert);
             await _context.SaveChangesAsync();
             return true;
+        }
+
+        public async Task SendAsync(int bookId, int branchId)
+        {
+            try
+            {
+                var waiting = await _context.AvailabilityAlerts.AsNoTracking()
+                    .Where(a => a.BookId == bookId && a.BranchId == branchId)
+                    .Select(a => new { a.Id, a.Customer, Book = a.Book.Title, Branch = a.Branch.Name })
+                    .ToListAsync();
+
+                foreach (var alert in waiting)
+                {
+                    var message = new EmailMessage($"availability-alert-{alert.Id}", "availability-alert",
+                        alert.Customer.Email, alert.Customer.FirstName, alert.Book, alert.Branch);
+                    // shortcut: an alert the queue didn't take waits for the next free copy; the hourly job (#17) could resend.
+                    if (!await _emails.SendAsync(alert.Customer, message))
+                        break; // the queue is down, so don't wait for it once per customer
+                    // Not tracked: another request may have sent and removed it at the same moment.
+                    await _context.AvailabilityAlerts.Where(a => a.Id == alert.Id).ExecuteDeleteAsync();
+                }
+            }
+            catch (Exception error)
+            {
+                // What freed the copy is already saved, and must not look as if it failed.
+                _logger.LogError(error, "Alerts for book {BookId} at branch {BranchId} weren't sent.", bookId, branchId);
+            }
         }
 
         private async Task<AvailabilityAlertResponse> MapToResponse(int id)
