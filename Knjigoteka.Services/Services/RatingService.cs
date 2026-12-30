@@ -36,13 +36,13 @@ public class RatingService
         return query.Where(r => r.CustomerId == accountId);
     }
 
-    // Delivered to this customer, or borrowed by them and returned.
+    // Borrowed by this customer, returned or not, or delivered to them.
     private IQueryable<int> EligibleBookIds(int customerId) =>
         _context.OrderItems
             .Where(i => i.Order.CustomerId == customerId && i.Order.Status == OrderStatus.Delivered)
             .Select(i => i.BookId)
             .Union(_context.Loans
-                .Where(l => l.CustomerId == customerId && l.ReturnedAt != null)
+                .Where(l => l.CustomerId == customerId)
                 .Select(l => l.BookId));
 
     public Task<List<int>> GetEligibleBookIdsAsync() => EligibleBookIds(_accountContext.AccountId).ToListAsync();
@@ -50,7 +50,7 @@ public class RatingService
     private async Task EnsureEligibleAsync(int bookId)
     {
         if (!await EligibleBookIds(_accountContext.AccountId).AnyAsync(id => id == bookId))
-            throw new RefusedException("You can rate a book after it was delivered to you or you returned it.");
+            throw new RefusedException("You can rate a book after you borrowed it or it was delivered to you.");
     }
 
     public override async Task<RatingResponse> Insert(RatingInsert req)

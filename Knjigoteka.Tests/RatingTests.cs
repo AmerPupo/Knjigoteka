@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using Npgsql;
 
 namespace Knjigoteka.Tests;
@@ -28,16 +28,18 @@ public class RatingTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task A_borrowed_book_is_rated_only_once_it_was_returned()
+    public async Task A_borrowed_book_can_be_rated_before_it_is_returned()
     {
         var employee = await api.Employee();
         var book = await api.NewBook(warehouseStock: 1);
         await api.Restock(employee, book, copiesForSale: 0, libraryCopies: 1);
         var customer = await api.NewCustomerClient();
-        var loan = await employee.Create("/api/Loans", new { bookId = book, customerEmail = await customer.Email() });
+        // A reservation is not yet a loan: the book is still in the branch.
+        var (branch, _) = await api.Branches();
+        var reservation = await customer.Create("/api/Reservations", new { bookId = book, branchId = branch });
         Assert.Equal(HttpStatusCode.BadRequest, await Rate(customer, book, 4));
 
-        (await employee.PostAsync($"/api/Loans/{loan.Number()}/return", null)).EnsureSuccessStatusCode();
+        await employee.Create("/api/Loans", new { reservationId = reservation.Number() });
 
         Assert.Equal(HttpStatusCode.OK, await Rate(customer, book, 4));
     }
@@ -132,7 +134,7 @@ public class RatingTests(ApiFixture api)
 
         var books = await customer.Json("/api/Rating/eligible");
 
-        Assert.Equal([delivered, returned], books.EnumerateArray().Select(b => b.GetInt32()).Order());
+        Assert.Equal([delivered, returned, borrowed], books.EnumerateArray().Select(b => b.GetInt32()).Order());
     }
 
     [Fact]
