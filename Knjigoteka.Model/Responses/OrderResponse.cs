@@ -14,6 +14,8 @@ namespace Knjigoteka.Model.Responses
         public DateTime CreatedAt { get; set; }
         public string CustomerName { get; set; } = null!;
         public OrderStatus Status { get; set; }
+        public string DeliveryAddress { get; set; } = null!;
+        public decimal DeliveryFee { get; set; }
         public decimal TotalAmount { get; set; }
         public string PaymentMethod { get; set; } = null!;
         public List<OrderItemResponse> Items { get; set; } = new();

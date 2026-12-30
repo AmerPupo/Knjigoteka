@@ -126,9 +126,7 @@ namespace Knjigoteka.Services.Services
 
         public async Task EnsureCanHoldAsync(int customerId, int bookId, string whoHas)
         {
-            // Locks the customer's own account row, so two of their requests at once are counted one after the other.
-            await _context.Database.ExecuteSqlAsync(
-                $"""SELECT 1 FROM "Accounts" WHERE "Id" = {customerId} FOR NO KEY UPDATE""");
+            await _context.LockAccountAsync(customerId); // two of their requests at once are counted in turn
 
             if ((await _penaltyPointService.GetActiveAsync(customerId)).IsBlocked)
                 throw new InvalidOperationException($"{whoHas} {PenaltyPoint.ActiveToBlock} or more active penalty points.");
