@@ -31,7 +31,8 @@ public class OwnRecordTests(ApiFixture api)
     {
         var owner = await api.NewCustomerClient();
         var other = await api.NewCustomerClient();
-        var bookId = await BookId(owner, 0);
+        var bookId = await api.NewBook(warehouseStock: 1);
+        await api.Deliver(owner, bookId);
         var rating = await owner.Create("/api/Rating", new { bookId, score = 5 });
         var url = $"/api/Rating/{rating.Number()}";
 

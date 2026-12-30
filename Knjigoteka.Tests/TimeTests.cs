@@ -42,7 +42,8 @@ public class TimeTests(ApiFixture api)
     public async Task A_rating_is_saved_with_the_current_UTC_time()
     {
         var customer = await api.NewCustomerClient();
-        var bookId = await FirstBookId(customer);
+        var bookId = await api.NewBook(warehouseStock: 1);
+        await api.Deliver(customer, bookId);
 
         await AssertSavedNow("createdAt",
             () => customer.PostAsJsonAsync("/api/Rating", new { bookId, score = 4 }));

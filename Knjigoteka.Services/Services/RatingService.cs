@@ -36,6 +36,38 @@ public class RatingService
         return query.Where(r => r.CustomerId == accountId);
     }
 
+    // The books this customer has had: delivered to them, or borrowed and returned.
+    private IQueryable<int> BooksHad(int customerId) =>
+        _context.OrderItems
+            .Where(i => i.Order.CustomerId == customerId && i.Order.Status == OrderStatus.Delivered)
+            .Select(i => i.BookId)
+            .Union(_context.Loans
+                .Where(l => l.CustomerId == customerId && l.ReturnedAt != null)
+                .Select(l => l.BookId));
+
+    public Task<List<int>> GetEligibleBookIdsAsync() => BooksHad(_accountContext.AccountId).ToListAsync();
+
+    public override async Task<RatingResponse> Insert(RatingInsert req)
+    {
+        var customerId = _accountContext.AccountId;
+        if (!await BooksHad(customerId).AnyAsync(id => id == req.BookId))
+            throw new RefusedException("You can rate a book after it was delivered to you or you returned it.");
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _context.LockAccountAsync(customerId); // a double tap must change the rating, not add a second
+
+        var rating = await _context.Ratings
+            .FirstOrDefaultAsync(r => r.CustomerId == customerId && r.BookId == req.BookId);
+        if (rating == null)
+            _context.Ratings.Add(rating = MapToEntity(req));
+        else
+            rating.Score = req.Score;
+
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return await GetById(rating.Id);
+    }
+
     public override async Task<RatingResponse> GetById(int id)
     {
         var entity = await Visible(AddInclude(_context.Ratings)).FirstOrDefaultAsync(r => r.Id == id)

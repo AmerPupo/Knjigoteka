@@ -172,6 +172,15 @@ namespace Knjigoteka.WebAPI
                     BorrowedAt = DateTime.UtcNow.AddDays(-5),
                     DueDate = DateTime.UtcNow.AddDays(10)
                 },
+                new Loan // returned late: the penalty point and the rating below come from it
+                {
+                    CustomerId = demoCustomer.Id,
+                    BookId = books[1].Id,
+                    BranchId = tuzla.Id,
+                    BorrowedAt = DateTime.UtcNow.AddDays(-35),
+                    DueDate = DateTime.UtcNow.AddDays(-5),
+                    ReturnedAt = DateTime.UtcNow.AddDays(-2)
+                },
                 new Loan // returned before the due date
                 {
                     CustomerId = ana.Id,
@@ -217,7 +226,7 @@ namespace Knjigoteka.WebAPI
             db.Ratings.Add(new Rating
             {
                 CustomerId = demoCustomer.Id,
-                BookId = books[0].Id,
+                BookId = books[1].Id,
                 Score = 5,
                 CreatedAt = DateTime.UtcNow
             });

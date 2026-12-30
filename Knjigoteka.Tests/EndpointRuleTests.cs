@@ -117,6 +117,7 @@ public class EndpointRuleTests(ApiFixture api)
         ["GET api/Rating"] = Who.LoggedIn,
         ["GET api/Rating/{id}"] = Who.LoggedIn,
         ["GET api/Rating/mine"] = Who.LoggedIn,
+        ["GET api/Rating/eligible"] = Who.LoggedIn,
         ["POST api/Rating"] = Who.LoggedIn,
         ["PUT api/Rating/{id}"] = Who.LoggedIn,
         ["DELETE api/Rating/{id}"] = Who.LoggedIn,

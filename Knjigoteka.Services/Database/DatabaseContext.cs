@@ -80,6 +80,10 @@ namespace Knjigoteka.Services.Database
                 r.CustomerId,
                 r.Status
             });
+            // One rating per customer per book, whatever the code does.
+            modelBuilder.Entity<Rating>()
+                .HasIndex(r => new { r.CustomerId, r.BookId })
+                .IsUnique();
             // Deleting a branch must not delete its sales.
             modelBuilder.Entity<Sale>()
                 .HasOne(s => s.Branch)
