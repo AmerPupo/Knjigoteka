@@ -253,7 +253,7 @@ public class OrderTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task An_order_that_isnt_cash_or_has_no_address_is_refused()
+    public async Task An_order_with_an_unknown_way_to_pay_or_no_address_is_refused()
     {
         var admin = await api.Admin();
         var book = await api.NewBook(warehouseStock: 1);

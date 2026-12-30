@@ -1,41 +1,47 @@
-﻿using Microsoft.Extensions.Configuration;
+using Knjigoteka.Services.Utilities;
+using Microsoft.Extensions.Logging;
 using Stripe;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Knjigoteka.Services.Services
 {
-    public class StripeService
+    /// <summary>The two things the API asks of Stripe.</summary>
+    public class StripeService(IStripeClient stripe, ILogger<StripeService> logger)
     {
-        private readonly string _secretKey;
-
-        public StripeService(IConfiguration configuration)
+        public async Task<(string Id, string ClientSecret)> CreatePaymentAsync(int orderId, decimal euros)
         {
-            _secretKey = configuration["Stripe:SecretKey"];
+            try
+            {
+                var payment = await new PaymentIntentService(stripe).CreateAsync(new PaymentIntentCreateOptions
+                {
+                    Amount = (long)(euros * 100), // in cents
+                    Currency = "eur",
+                    AutomaticPaymentMethods = new() { Enabled = true },
+                    Metadata = new() { ["orderId"] = orderId.ToString() }, // to find it in Stripe's dashboard
+                });
+                return (payment.Id, payment.ClientSecret);
+            }
+            catch (StripeException error)
+            {
+                logger.LogError(error, "Stripe refused the payment for order {OrderId}.", orderId);
+                throw new RefusedException("Card payments aren't available right now. Try again later or pay cash on delivery.");
+            }
         }
 
-        public async Task<string> CreatePaymentIntentAsync(float amount)
+        /// <summary>All of it. Asking again for a payment already refunded changes nothing.</summary>
+        public async Task RefundAsync(string paymentIntentId)
         {
-
-            StripeConfiguration.ApiKey = _secretKey;
-
-            var options = new PaymentIntentCreateOptions
+            try
             {
-                Amount = (long)(amount * 100),
-                Currency = "eur",
-                AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions
-                {
-                    Enabled = true
-                },
-            };
-
-            var service = new PaymentIntentService();
-            PaymentIntent paymentIntent = await service.CreateAsync(options);
-
-            return paymentIntent.ClientSecret;
+                await new RefundService(stripe).CreateAsync(new RefundCreateOptions { PaymentIntent = paymentIntentId });
+            }
+            catch (StripeException error) when (error.StripeError?.Code == "charge_already_refunded")
+            {
+            }
+            catch (StripeException error)
+            {
+                logger.LogError(error, "Stripe refused to refund {PaymentIntentId}.", paymentIntentId);
+                throw new RefusedException("The refund didn't go through, so the order is unchanged. Try again later.");
+            }
         }
     }
 }

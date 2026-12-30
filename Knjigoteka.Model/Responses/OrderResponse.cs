@@ -18,6 +18,7 @@ namespace Knjigoteka.Model.Responses
         public decimal DeliveryFee { get; set; }
         public decimal TotalAmount { get; set; }
         public string PaymentMethod { get; set; } = null!;
+        public string? ClientSecret { get; set; } // only in the answer to a card checkout: the app pays with it
         public List<OrderItemResponse> Items { get; set; } = new();
     }
 }

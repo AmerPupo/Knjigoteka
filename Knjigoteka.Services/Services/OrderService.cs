@@ -12,18 +12,25 @@ namespace Knjigoteka.Services.Services
     {
         private readonly DatabaseContext _context;
         private readonly IAccountContext _accountContext;
+        private readonly StripeService _stripe;
+        private readonly TimeProvider _time;
 
-        public OrderService(DatabaseContext context, IAccountContext accountContext)
+        public OrderService(DatabaseContext context, IAccountContext accountContext, StripeService stripe, TimeProvider time)
         {
             _context = context;
             _accountContext = accountContext;
+            _stripe = stripe;
+            _time = time;
         }
 
         public async Task<OrderResponse> CheckoutAsync(OrderCreate dto)
         {
             var customerId = _accountContext.AccountId;
-            if (dto.PaymentMethod != Order.CashOnDelivery)
-                throw new RefusedException("Only cash on delivery is available.");
+            var byCard = dto.PaymentMethod == Order.Card;
+            if (!byCard && dto.PaymentMethod != Order.CashOnDelivery)
+                throw new RefusedException("Pay by card or cash on delivery.");
+
+            await ExpireUnpaidOrdersAsync(); // their books are for sale again
 
             // All or nothing: leaving before the commit puts back every copy already taken.
             await using var transaction = await _context.Database.BeginTransactionAsync();
@@ -40,8 +47,8 @@ namespace Knjigoteka.Services.Services
             var order = new Order
             {
                 CustomerId = customerId,
-                OrderDate = DateTime.UtcNow,
-                Status = OrderStatus.Pending,
+                OrderDate = _time.GetUtcNow().UtcDateTime,
+                Status = byCard ? OrderStatus.AwaitingPayment : OrderStatus.Pending,
                 PaymentMethod = dto.PaymentMethod,
                 DeliveryAddress = dto.DeliveryAddress
             };
@@ -70,9 +77,20 @@ namespace Knjigoteka.Services.Services
             _context.Orders.Add(order);
             _context.CartItems.RemoveRange(cart);
             await _context.SaveChangesAsync();
+
+            // Inside the transaction, so if Stripe can't take the payment the cart and the stock stay as they were.
+            // shortcut: the books stay locked while Stripe answers; ask after the commit if checkouts start to queue.
+            string? clientSecret = null;
+            if (byCard)
+            {
+                (order.PaymentIntentId, clientSecret) = await _stripe.CreatePaymentAsync(order.Id, order.TotalAmount);
+                await _context.SaveChangesAsync();
+            }
             await transaction.CommitAsync();
 
-            return MapOrder(await Orders().FirstAsync(o => o.Id == order.Id));
+            var response = MapOrder(await Orders().FirstAsync(o => o.Id == order.Id));
+            response.ClientSecret = clientSecret;
+            return response;
         }
 
         private IQueryable<Order> Orders() => _context.Orders
@@ -102,6 +120,7 @@ namespace Knjigoteka.Services.Services
 
         public async Task<List<OrderResponse>> GetMyOrdersAsync()
         {
+            await ExpireUnpaidOrdersAsync();
             var orders = await Orders()
                 .Where(o => o.CustomerId == _accountContext.AccountId)
                 .OrderByDescending(o => o.OrderDate)
@@ -112,6 +131,7 @@ namespace Knjigoteka.Services.Services
 
         public async Task<List<OrderResponse>> GetAllAsync(OrderStatus? status)
         {
+            await ExpireUnpaidOrdersAsync();
             var orders = await Orders()
                 .Where(o => status == null || o.Status == status)
                 .OrderByDescending(o => o.OrderDate)
@@ -126,7 +146,7 @@ namespace Knjigoteka.Services.Services
 
         public Task DeliverAsync(int id) => MoveAsync(id, OrderStatus.Shipped, OrderStatus.Delivered);
 
-        public Task RejectAsync(int id) => CloseAsync(id, OrderStatus.Rejected);
+        public Task RejectAsync(int id) => EndPendingAsync(id, OrderStatus.Rejected);
 
         public async Task CancelAsync(int id)
         {
@@ -135,14 +155,52 @@ namespace Knjigoteka.Services.Services
             if (!await _context.Orders.AnyAsync(o => o.Id == id && o.CustomerId == customerId))
                 throw new KeyNotFoundException("Order not found.");
 
-            await CloseAsync(id, OrderStatus.Canceled);
+            await EndPendingAsync(id, OrderStatus.Canceled);
         }
 
-        // Ends a pending order without delivering it, so its books go back to the central warehouse.
-        private async Task CloseAsync(int id, OrderStatus end)
+        // Only Stripe's signed confirmation leads here: what an app says about a payment is never taken.
+        public async Task ConfirmPaymentAsync(string paymentIntentId)
+        {
+            await ExpireUnpaidOrdersAsync(); // past the hour it is cancelled, whether or not anything had noticed
+
+            var order = _context.Orders.Where(o => o.PaymentIntentId == paymentIntentId);
+            var paid = await order.Where(o => o.Status == OrderStatus.AwaitingPayment)
+                .ExecuteUpdateAsync(set => set.SetProperty(o => o.Status, OrderStatus.Pending));
+
+            // Money for a cancelled order goes back. Anything else was handled before, or isn't a payment of ours.
+            if (paid == 0 && await order.AnyAsync(o => o.Status == OrderStatus.Canceled))
+                await _stripe.RefundAsync(paymentIntentId);
+        }
+
+        // Safe to call any number of times, also at the same moment.
+        public async Task<int> ExpireUnpaidOrdersAsync()
+        {
+            var orderedBy = _time.GetUtcNow().UtcDateTime - Order.PaymentWindow;
+            var due = await _context.Orders
+                .Where(o => o.Status == OrderStatus.AwaitingPayment && o.OrderDate <= orderedBy)
+                .Select(o => o.Id)
+                .ToListAsync();
+
+            var expired = 0;
+            foreach (var id in due)
+                if (await CloseAsync(id, OrderStatus.AwaitingPayment, OrderStatus.Canceled))
+                    expired++;
+            return expired;
+        }
+
+        private async Task EndPendingAsync(int id, OrderStatus end)
+        {
+            if (!await CloseAsync(id, OrderStatus.Pending, end))
+                await RefuseMoveAsync(id, end);
+        }
+
+        // Ends an order without delivering it, so its books go back to the central warehouse.
+        // False if it had already left that stage.
+        private async Task<bool> CloseAsync(int id, OrderStatus from, OrderStatus end)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
-            await MoveAsync(id, OrderStatus.Pending, end); // only one caller gets past this, so the books go back once
+            if (!await TryMoveAsync(id, from, end))
+                return false; // only one caller gets past this, so the books go back once
 
             var items = await _context.OrderItems.AsNoTracking()
                 .Where(i => i.OrderId == id)
@@ -152,20 +210,36 @@ namespace Knjigoteka.Services.Services
                 await _context.Books.Where(b => b.Id == item.BookId).ExecuteUpdateAsync(set =>
                     set.SetProperty(b => b.WarehouseStock, b => b.WarehouseStock + item.Quantity));
 
+            // A pending card order is a paid one. If the refund fails, nothing above is saved.
+            if (from == OrderStatus.Pending)
+            {
+                var payment = await _context.Orders.Where(o => o.Id == id).Select(o => o.PaymentIntentId).FirstAsync();
+                if (payment != null)
+                    await _stripe.RefundAsync(payment);
+            }
+
             await transaction.CommitAsync();
+            return true;
         }
 
         // Changes only an order that is still at the expected stage at that moment.
+        private async Task<bool> TryMoveAsync(int id, OrderStatus from, OrderStatus to) =>
+            await _context.Orders
+                .Where(o => o.Id == id && o.Status == from)
+                .ExecuteUpdateAsync(set => set.SetProperty(o => o.Status, to)) > 0;
+
         private async Task MoveAsync(int id, OrderStatus from, OrderStatus to)
         {
-            var moved = await _context.Orders
-                .Where(o => o.Id == id && o.Status == from)
-                .ExecuteUpdateAsync(set => set.SetProperty(o => o.Status, to));
-            if (moved > 0) return;
+            if (!await TryMoveAsync(id, from, to))
+                await RefuseMoveAsync(id, to);
+        }
 
+        private async Task RefuseMoveAsync(int id, OrderStatus to)
+        {
             var current = await _context.Orders.Where(o => o.Id == id).Select(o => (OrderStatus?)o.Status).FirstOrDefaultAsync()
                 ?? throw new KeyNotFoundException("Order not found.");
-            throw new RefusedException($"This order is {current.ToString().ToLower()}, so it can't become {to.ToString().ToLower()}.");
+            var stage = current == OrderStatus.AwaitingPayment ? "awaiting payment" : current.ToString().ToLower();
+            throw new RefusedException($"This order is {stage}, so it can't become {to.ToString().ToLower()}.");
         }
 
     }

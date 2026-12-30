@@ -13,11 +13,13 @@ namespace Knjigoteka.Services.Services
     {
         private readonly DatabaseContext _db;
         private readonly IAccountContext _accountContext;
+        private readonly IOrderService _orders;
 
-        public CartService(DatabaseContext db, IAccountContext accountContext)
+        public CartService(DatabaseContext db, IAccountContext accountContext, IOrderService orders)
         {
             _db = db;
             _accountContext = accountContext;
+            _orders = orders;
         }
 
         public async Task<CartResponse> GetAsync()
@@ -46,6 +48,8 @@ namespace Knjigoteka.Services.Services
         {
             if (dto.Quantity < 0)
                 throw new RefusedException("The number of copies can't be negative.");
+
+            await _orders.ExpireUnpaidOrdersAsync(); // so a book nobody paid for can be added
 
             await using var transaction = await LockCartAsync(); // a double tap must not add a second line
 

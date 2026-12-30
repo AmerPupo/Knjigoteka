@@ -109,6 +109,7 @@ public class EndpointRuleTests(ApiFixture api)
         ["POST api/Order/{id:int}/ship"] = Who.Admin,
         ["POST api/Order/{id:int}/deliver"] = Who.Admin,
         ["POST api/Order/{id:int}/cancel"] = Who.LoggedIn,
+        ["POST api/Order/expire"] = Who.Admin,
 
         ["GET api/penalty-points/{customerId:int}"] = Who.LoggedIn,
         ["DELETE api/penalty-points/{id:int}"] = Who.Admin,
@@ -126,8 +127,7 @@ public class EndpointRuleTests(ApiFixture api)
         ["DELETE api/Reservations/{id:int}/cancel"] = Who.LoggedIn,
         ["POST api/Reservations/expire"] = Who.Admin,
 
-        ["POST api/Stripe/create-payment-intent"] = Who.LoggedIn,
-        ["POST api/Stripe/create-checkout-session"] = Who.LoggedIn,
+        ["POST api/Stripe/webhook"] = Who.Anyone, // checked by Stripe's signature instead
     };
 
     [Fact]
