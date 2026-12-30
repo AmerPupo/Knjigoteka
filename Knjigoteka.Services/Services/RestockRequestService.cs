@@ -21,12 +21,14 @@ namespace Knjigoteka.Services.Services
     {
         private readonly DatabaseContext _context;
         private readonly IAccountContext _accountContext;
+        private readonly IOrderService _orders;
 
-        public RestockRequestService(DatabaseContext context, IAccountContext accountContext)
+        public RestockRequestService(DatabaseContext context, IAccountContext accountContext, IOrderService orders)
             : base(context)
         {
             _context = context;
             _accountContext = accountContext;
+            _orders = orders;
         }
 
         protected override IQueryable<RestockRequest> AddInclude(IQueryable<RestockRequest> query)
@@ -102,6 +104,7 @@ namespace Knjigoteka.Services.Services
         }
         public override async Task<RestockRequestResponse> Insert(RestockRequestCreate request)
         {
+            await _orders.ExpireUnpaidOrdersAsync();
             await using var transaction = await _context.Database.BeginTransactionAsync();
             await _context.EnsureNotClosingAsync(_accountContext.BranchId ?? throw new UnauthorizedAccessException());
 
@@ -148,6 +151,8 @@ namespace Knjigoteka.Services.Services
         {
             var request = await _context.RestockRequests.FindAsync(id)
                 ?? throw new KeyNotFoundException("Request not found.");
+
+            await _orders.ExpireUnpaidOrdersAsync(); // their books are in the warehouse again
 
             // All or nothing: leaving before the commit leaves the request pending.
             await using var transaction = await _context.Database.BeginTransactionAsync();

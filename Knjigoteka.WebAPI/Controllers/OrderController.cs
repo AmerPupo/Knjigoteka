@@ -31,6 +31,11 @@ namespace Knjigoteka.WebAPI.Controllers
         [HttpGet]
         public Task<List<OrderResponse>> GetAll([FromQuery] OrderStatus? status) => _service.GetAllAsync(status);
 
+        // Unpaid card orders are also cancelled by the requests that need their books; this is for the hourly job.
+        [Authorize(Roles = "Admin")]
+        [HttpPost("expire")]
+        public async Task<IActionResult> Expire() => Ok(new { expired = await _service.ExpireUnpaidOrdersAsync() });
+
         [Authorize(Roles = "Admin")]
         [HttpPost("{id:int}/approve")]
         public Task Approve(int id) => _service.ApproveAsync(id);

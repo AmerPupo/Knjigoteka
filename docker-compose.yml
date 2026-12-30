@@ -58,6 +58,7 @@ services:
       
       - Stripe__SecretKey=${Stripe__SecretKey}
       - Stripe__PublishableKey=${Stripe__PublishableKey}
+      - Stripe__WebhookSecret=${Stripe__WebhookSecret}
     ports:
       - "7031:8080"
     networks:

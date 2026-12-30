@@ -15,7 +15,7 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
    - `Admin__Email` and `Admin__Password`: your own admin login. Keep it private. The password needs at least 8 characters, with upper and lower case, a number and a symbol (not `$`, `#` or quotes).
    - `Jwt__Key`: any text of at least 32 characters.
    - `SMTP_USERNAME` and `SMTP_PASSWORD`: only needed for emails to be sent.
-   - `Stripe__SecretKey` and `Stripe__PublishableKey`: only needed for card payments.
+   - `Stripe__SecretKey`, `Stripe__PublishableKey` and `Stripe__WebhookSecret`: only needed for card payments (see below).
 2. Run:
 
    ```bash
@@ -25,6 +25,18 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 3. The API is at http://localhost:7031, and http://localhost:7031/swagger lists everything it can do.
 
 The first start creates the database and your admin. Changing the two admin settings later doesn't change that account.
+
+## Card payments
+
+Only Stripe's [test mode](https://docs.stripe.com/test-mode) works: the API refuses to start with a live key.
+
+An order counts as paid only when Stripe itself tells the API, at `/api/Stripe/webhook`. Stripe can't reach your PC on its own, so while developing run the [Stripe CLI](https://docs.stripe.com/stripe-cli) next to the API, and put the `whsec_...` it prints into `Stripe__WebhookSecret`:
+
+```bash
+stripe listen --events payment_intent.succeeded --forward-to localhost:7031/api/Stripe/webhook
+```
+
+Online, add a webhook endpoint in Stripe for `https://<your API>/api/Stripe/webhook` with the event `payment_intent.succeeded`, and use its signing secret.
 
 ## Sample data
 
@@ -91,14 +103,14 @@ The online API is the same `Dockerfile`, run by Vercel, with its data in Postgre
    | `Jwt__Key` | a new random text of at least 32 characters, not the one in your `.env` |
    | `Admin__Email`, `Admin__Password` | your admin login, as in step 3 |
    | `PORT` | `8080` |
+   | `Stripe__SecretKey`, `Stripe__WebhookSecret` | your Stripe **test** key and the online webhook's signing secret |
 
 `vercel.json` puts the API in Frankfurt, next to the database.
 
 What doesn't work online yet:
 
 - No queue until the [email service](https://github.com/AmerPupo/Knjigoteka/issues/15) is built: no emails are sent, and availability alerts stay waiting.
-- No hourly job yet ([#17](https://github.com/AmerPupo/Knjigoteka/issues/17)). Reservations still expire on time: a hold older than 48 hours is released as soon as anyone looks at reservations, penalty points or branch stock, or lends a copy.
-- Card payments need `Stripe__SecretKey`.
+- No hourly job yet ([#17](https://github.com/AmerPupo/Knjigoteka/issues/17)). Reservations still expire on time: a hold older than 48 hours is released as soon as anyone looks at reservations, penalty points or branch stock, or lends a copy. A card order not paid within an hour is likewise cancelled as soon as anyone looks at orders, adds to a cart, checks out, or requests or approves a restock.
 
 ## Apps
 

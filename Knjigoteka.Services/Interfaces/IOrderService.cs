@@ -21,5 +21,7 @@ namespace Knjigoteka.Services.Interfaces
         Task DeliverAsync(int id);
         Task RejectAsync(int id);
         Task CancelAsync(int id);
+        Task ConfirmPaymentAsync(string paymentIntentId);
+        Task<int> ExpireUnpaidOrdersAsync();
     }
 }

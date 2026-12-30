@@ -18,7 +18,8 @@ namespace Knjigoteka.Model.Entities
         [Precision(18, 2)]
         public decimal DeliveryFee { get; set; } // part of TotalAmount
         [Required]
-        public string PaymentMethod { get; set; } = null!; // only CashOnDelivery so far
+        public string PaymentMethod { get; set; } = null!; // CashOnDelivery or Card
+        public string? PaymentIntentId { get; set; } // Stripe's id for a card order's payment
         [Required]
         public string DeliveryAddress { get; set; } = null!;
         [Required]
@@ -29,6 +30,10 @@ namespace Knjigoteka.Model.Entities
         public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
 
         public const string CashOnDelivery = "CashOnDelivery";
+        public const string Card = "Card";
+
+        /// <summary>How long a card order holds its books while it isn't paid.</summary>
+        public static readonly TimeSpan PaymentWindow = TimeSpan.FromHours(1);
 
         /// <summary>Books costing this much or more are delivered free.</summary>
         public static decimal DeliveryFeeFor(decimal booksTotal) => booksTotal >= 50m ? 0m : 5m;
@@ -40,7 +45,8 @@ namespace Knjigoteka.Model.Entities
         Shipped,
         Canceled,
         Delivered,
-        Rejected
+        Rejected,
+        AwaitingPayment // added last: the numbers before it are already saved
     }
 
 }

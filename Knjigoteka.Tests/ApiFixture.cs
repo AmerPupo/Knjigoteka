@@ -34,6 +34,9 @@ public class ApiFixture : IAsyncLifetime
     /// <summary>Off for a test of the API with no queue set up.</summary>
     public bool WithQueue { get; init; } = true;
 
+    public string StripeKey { get; init; } = "sk_test_not_a_real_key";
+    public string WebhookSecret { get; init; } = FakeStripe.WebhookSecret;
+
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
@@ -43,7 +46,8 @@ public class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__Issuer", "KnjigotekaApi");
         Environment.SetEnvironmentVariable("Jwt__Audience", "KnjigotekaClient");
         Environment.SetEnvironmentVariable("Jwt__ExpireMinutes", "60");
-        Environment.SetEnvironmentVariable("Stripe__SecretKey", "sk_test_not_a_real_key");
+        Environment.SetEnvironmentVariable("Stripe__SecretKey", StripeKey);
+        Environment.SetEnvironmentVariable("Stripe__WebhookSecret", WebhookSecret);
         Environment.SetEnvironmentVariable("Admin__Email", AdminEmail);
         Environment.SetEnvironmentVariable("Admin__Password", AdminPasswordSetting);
 
@@ -55,6 +59,8 @@ public class ApiFixture : IAsyncLifetime
             host.ConfigureTestServices(services => services
                 .ConfigureDbContext<DatabaseContext>(options => options.AddInterceptors(Sql))
                 .AddSingleton<TimeProvider>(Clock)
+                .AddSingleton<Stripe.IHttpClient>(new Stripe.SystemNetHttpClient(
+                    new HttpClient(Payments), maxNetworkRetries: 0, enableTelemetry: false))
                 .AddSingleton<IRabbitMQService>(WithQueue
                     ? new FakeQueue()
                     : new RabbitMQService(new ConfigurationBuilder().Build()))));
@@ -63,8 +69,11 @@ public class ApiFixture : IAsyncLifetime
     /// <summary>The queries the API sends to its database.</summary>
     public SqlLog Sql { get; } = new();
 
-    /// <summary>The clock the API reads for the 48 hours a reservation lasts.</summary>
+    /// <summary>The clock the API reads for how long a reservation or an unpaid order lasts.</summary>
     public TestClock Clock { get; } = new();
+
+    /// <summary>What the API asked Stripe to do.</summary>
+    public FakeStripe Payments { get; } = new();
 
     /// <summary>The owner's command, run the way the container runs it.</summary>
     public static Task ResetData() => Task.Run(() =>

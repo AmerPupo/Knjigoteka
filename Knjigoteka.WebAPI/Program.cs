@@ -61,8 +61,15 @@ builder.Services.AddScoped<ICityService, CityService>();
 builder.Services.AddScoped<IRatingService, RatingService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddSingleton<IRabbitMQService, RabbitMQService>();
-// StripeController uses this process-wide key. Without one the API still starts and only card payments fail.
-Stripe.StripeConfiguration.ApiKey = builder.Configuration["Stripe:SecretKey"];
+// Without a key the API still starts and only card payments fail.
+var stripeKey = builder.Configuration["Stripe:SecretKey"];
+if (string.IsNullOrWhiteSpace(stripeKey))
+    stripeKey = null;
+else if (!stripeKey.StartsWith("sk_test_") && !stripeKey.StartsWith("rk_test_"))
+    throw new InvalidOperationException("Stripe__SecretKey must be a test-mode key (sk_test_...): this project takes no real money.");
+builder.Services.AddSingleton<Stripe.IHttpClient>(_ => new Stripe.SystemNetHttpClient()); // a test swaps in a fake Stripe
+builder.Services.AddSingleton<Stripe.IStripeClient>(services =>
+    new Stripe.StripeClient(stripeKey, httpClient: services.GetRequiredService<Stripe.IHttpClient>()));
 builder.Services.AddScoped<StripeService>();
 
 
