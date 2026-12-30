@@ -36,8 +36,8 @@ public class RatingService
         return query.Where(r => r.CustomerId == accountId);
     }
 
-    // The books this customer has had: delivered to them, or borrowed and returned.
-    private IQueryable<int> BooksHad(int customerId) =>
+    // Delivered to this customer, or borrowed by them and returned.
+    private IQueryable<int> EligibleBookIds(int customerId) =>
         _context.OrderItems
             .Where(i => i.Order.CustomerId == customerId && i.Order.Status == OrderStatus.Delivered)
             .Select(i => i.BookId)
@@ -45,13 +45,18 @@ public class RatingService
                 .Where(l => l.CustomerId == customerId && l.ReturnedAt != null)
                 .Select(l => l.BookId));
 
-    public Task<List<int>> GetEligibleBookIdsAsync() => BooksHad(_accountContext.AccountId).ToListAsync();
+    public Task<List<int>> GetEligibleBookIdsAsync() => EligibleBookIds(_accountContext.AccountId).ToListAsync();
+
+    private async Task EnsureEligibleAsync(int bookId)
+    {
+        if (!await EligibleBookIds(_accountContext.AccountId).AnyAsync(id => id == bookId))
+            throw new RefusedException("You can rate a book after it was delivered to you or you returned it.");
+    }
 
     public override async Task<RatingResponse> Insert(RatingInsert req)
     {
         var customerId = _accountContext.AccountId;
-        if (!await BooksHad(customerId).AnyAsync(id => id == req.BookId))
-            throw new RefusedException("You can rate a book after it was delivered to you or you returned it.");
+        await EnsureEligibleAsync(req.BookId);
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
         await _context.LockAccountAsync(customerId); // a double tap must change the rating, not add a second
@@ -96,6 +101,7 @@ public class RatingService
             .FirstOrDefaultAsync(r => r.Id == id && r.CustomerId == _accountContext.AccountId)
             ?? throw new KeyNotFoundException("Rating not found.");
 
+        await EnsureEligibleAsync(entity.BookId);
         MapToEntity(req, entity);
         await _context.SaveChangesAsync();
         return MapToDto(entity);

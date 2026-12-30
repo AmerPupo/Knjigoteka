@@ -42,6 +42,23 @@ public class RatingTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.OK, await Rate(customer, book, 4));
     }
 
+    [Fact]
+    public async Task A_rating_cant_be_changed_after_its_loan_turned_out_to_be_a_mistake()
+    {
+        var employee = await api.Employee();
+        var book = await api.NewBook(warehouseStock: 1);
+        await api.Restock(employee, book, copiesForSale: 0, libraryCopies: 1);
+        var customer = await api.NewCustomerClient();
+        var loan = await employee.Create("/api/Loans", new { bookId = book, customerEmail = await customer.Email() });
+        (await employee.PostAsync($"/api/Loans/{loan.Number()}/return", null)).EnsureSuccessStatusCode();
+        var rating = await customer.Create("/api/Rating", new { bookId = book, score = 4 });
+
+        (await employee.DeleteAsync($"/api/Loans/{loan.Number()}")).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            await customer.Status(HttpMethod.Put, $"/api/Rating/{rating.Number()}", new { score = 1 }));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(6)]
