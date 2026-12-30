@@ -28,7 +28,7 @@ The first start creates the database and your admin. Changing the two admin sett
 
 ## Emails
 
-The API doesn't send email itself. It gives a message to the queue, [QStash](https://upstash.com/docs/qstash), which calls the email service in `Knjigoteka.EmailService`. Only calls signed by the queue are acted on. If the service fails or is down, QStash tries 3 more times over about half an hour, then keeps the message in its dead letter queue, where it can be sent again by hand. A message delivered twice sends one email.
+The API doesn't send email itself. It gives a message to the queue, [QStash](https://upstash.com/docs/qstash), which calls the email service in `Knjigoteka.EmailService`. Only calls signed by the queue are acted on. If the service fails or is down, QStash tries 3 more times over about half an hour, then keeps the message in its dead letter queue, where it can be sent again by hand, for 3 days on the free plan. The alert is already removed by then, so a message nobody resends is lost. A message delivered twice sends one email.
 
 Locally, `docker compose` runs Upstash's development queue, so no Upstash account is needed. Demo accounts are never emailed.
 
@@ -117,7 +117,7 @@ The online API is the same `Dockerfile`, run by Vercel, with its data in Postgre
 
 1. In [Upstash](https://console.upstash.com/qstash) (free, no card), pick the EU region and copy `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY`.
 2. Make a Gmail [app password](https://myaccount.google.com/apppasswords) for the address emails come from.
-3. In Vercel, import this repository **a second time** as a new project, with **Root Directory** `Knjigoteka.EmailService`. This needs the folder to be on `main`. Add these for **Production only**, then redeploy:
+3. In Vercel, import this repository **a second time** as a new project, with **Root Directory** `Knjigoteka.EmailService`. This needs the folder to be on `main`. In the new project's **Settings → Build and Deployment**, set **Framework Preset** to **Container**: left as it is, Vercel only publishes the folder's files and nothing runs. Add these for **Production only**, then redeploy:
 
    | Name | Value |
    |---|---|
@@ -132,7 +132,6 @@ The online API is the same `Dockerfile`, run by Vercel, with its data in Postgre
 
 What doesn't work online yet:
 
-- Until emails are set up (above), none are sent and availability alerts stay waiting.
 - No hourly job yet ([#17](https://github.com/AmerPupo/Knjigoteka/issues/17)). Reservations still expire on time: a hold older than 48 hours is released as soon as anyone looks at reservations, penalty points or branch stock, or lends a copy. A card order not paid within an hour is likewise cancelled as soon as anyone looks at orders, adds to a cart, checks out, or requests or approves a restock.
 
 ## Apps
