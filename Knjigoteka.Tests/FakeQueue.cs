@@ -18,6 +18,9 @@ public class FakeQueue : HttpMessageHandler
     /// <summary>While on, no call gets through at all.</summary>
     public bool Down { get; set; }
 
+    /// <summary>How many calls were tried while it was down.</summary>
+    public int Failed { get; private set; }
+
     /// <summary>The messages for one address.</summary>
     public List<JsonElement> To(string email) => Published
         .Select(sent => JsonSerializer.Deserialize<JsonElement>(sent.Body))
@@ -27,7 +30,10 @@ public class FakeQueue : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (Down)
+        {
+            Failed++;
             throw new HttpRequestException("No route to the queue.");
+        }
 
         Published.Enqueue((request.RequestUri!.ToString(), request.Headers.Authorization?.Parameter,
             await request.Content!.ReadAsStringAsync(cancellationToken)));

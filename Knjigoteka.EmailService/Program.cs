@@ -27,11 +27,11 @@ public class Program
             using var body = new MemoryStream();
             await request.Body.CopyToAsync(body); // signed exactly as sent
             var bytes = body.ToArray();
-            if (!await queue.SignedAsync(request.Headers["Upstash-Signature"].ToString(), bytes))
+            if (!await queue.IsSignedAsync(request.Headers["Upstash-Signature"].ToString(), bytes))
                 return Results.Unauthorized();
 
             var message = JsonSerializer.Deserialize<EmailMessage>(Encoding.UTF8.GetString(bytes), JsonSerializerOptions.Web)!;
-            var (subject, text) = Write(message);
+            var (subject, text) = Compose(message);
             await sent.OnceAsync(message.Key, () => mailer.SendAsync(message.To, subject, text));
             return Results.Ok();
         });
@@ -39,7 +39,7 @@ public class Program
         await app.RunAsync();
     }
 
-    private static (string Subject, string Text) Write(EmailMessage message) => message.Type switch
+    private static (string Subject, string Text) Compose(EmailMessage message) => message.Type switch
     {
         "availability-alert" => (
             $"\"{message.Book}\" is free at {message.Branch}",

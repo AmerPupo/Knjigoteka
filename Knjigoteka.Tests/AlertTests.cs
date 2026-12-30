@@ -154,6 +154,26 @@ public class AlertTests(ApiFixture api) : IDisposable
     }
 
     [Fact]
+    public async Task A_queue_that_is_down_is_waited_for_once_in_a_request()
+    {
+        var (first, branch) = await NewLibraryBook();
+        var (second, _) = await NewLibraryBook();
+        var holder = await api.NewCustomerClient();
+        await Reserve(holder, first, branch);
+        var reservation = await Reserve(holder, second, branch);
+        var customer = await Waiting(first, branch);
+        await Alert(customer, second, branch);
+        api.Queue.Down = true;
+        api.Clock.StoppedAt = reservation.GetProperty("pickupDeadline").GetDateTimeOffset();
+        var before = api.Queue.Failed;
+
+        await customer.Items("/api/Reservations"); // expires both holds
+
+        Assert.Equal(before + 1, api.Queue.Failed);
+        Assert.Equal(2, (await customer.Items("/api/AvailabilityAlert/mine")).Count);
+    }
+
+    [Fact]
     public async Task Asking_twice_at_once_makes_one_alert()
     {
         var (branch, _) = await api.Branches();

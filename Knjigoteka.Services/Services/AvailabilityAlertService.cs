@@ -21,6 +21,7 @@ namespace Knjigoteka.Services.Services
         private readonly IAccountContext _accountContext;
         private readonly EmailQueue _emails;
         private readonly ILogger<AvailabilityAlertService> _logger;
+        private bool _queueDown; // for the rest of this request
 
         public AvailabilityAlertService(DatabaseContext context, IAccountContext accountContext, EmailQueue emails,
             ILogger<AvailabilityAlertService> logger)
@@ -86,13 +87,10 @@ namespace Knjigoteka.Services.Services
 
         public async Task<bool> DeleteAsync(int id)
         {
-            var alert = await _context.AvailabilityAlerts.FindAsync(id);
-            if (alert == null || alert.CustomerId != _accountContext.AccountId)
-                return false;
-
-            _context.AvailabilityAlerts.Remove(alert);
-            await _context.SaveChangesAsync();
-            return true;
+            // In one step: the alert can be sent, and so removed, at the same moment.
+            return await _context.AvailabilityAlerts
+                .Where(a => a.Id == id && a.CustomerId == _accountContext.AccountId)
+                .ExecuteDeleteAsync() > 0;
         }
 
         public async Task SendAsync(int bookId, int branchId)
@@ -106,11 +104,17 @@ namespace Knjigoteka.Services.Services
 
                 foreach (var alert in waiting)
                 {
+                    if (_queueDown)
+                        break; // don't make the request wait for it again and again
+
                     var message = new EmailMessage($"availability-alert-{alert.Id}", "availability-alert",
                         alert.Customer.Email, alert.Customer.FirstName, alert.Book, alert.Branch);
                     // shortcut: an alert the queue didn't take waits for the next free copy; the hourly job (#17) could resend.
                     if (!await _emails.SendAsync(alert.Customer, message))
-                        break; // the queue is down, so don't wait for it once per customer
+                    {
+                        _queueDown = true;
+                        break;
+                    }
                     // Not tracked: another request may have sent and removed it at the same moment.
                     await _context.AvailabilityAlerts.Where(a => a.Id == alert.Id).ExecuteDeleteAsync();
                 }

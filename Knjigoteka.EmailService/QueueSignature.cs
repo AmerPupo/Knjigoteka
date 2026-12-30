@@ -17,24 +17,20 @@ public class QueueSignature
 
     public QueueSignature(IConfiguration config)
     {
-        string Setting(string name) => config[name] is { Length: > 0 } value
-            ? value
-            : throw new InvalidOperationException($"{name} is not set.");
-
-        _url = Setting("EMAIL_SERVICE_URL");
+        _url = config.Required("EMAIL_SERVICE_URL");
         _rules = new()
         {
             ValidIssuer = "Upstash",
             ValidateAudience = false, // QStash names the destination as the subject instead
             // Two keys, so that one can be replaced without losing messages.
-            IssuerSigningKeys = new[] { Setting("QSTASH_CURRENT_SIGNING_KEY"), Setting("QSTASH_NEXT_SIGNING_KEY") }
+            IssuerSigningKeys = new[] { config.Required("QSTASH_CURRENT_SIGNING_KEY"), config.Required("QSTASH_NEXT_SIGNING_KEY") }
                 .Select(key => new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key))).ToList(),
             ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
             ClockSkew = TimeSpan.FromSeconds(30),
         };
     }
 
-    public async Task<bool> SignedAsync(string token, byte[] body)
+    public async Task<bool> IsSignedAsync(string token, byte[] body)
     {
         var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, _rules);
 
