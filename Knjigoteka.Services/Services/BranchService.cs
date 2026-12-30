@@ -65,18 +65,26 @@ namespace Knjigoteka.Services.Services
         // Hidden, not deleted: its sales, loans and reports stay.
         public override async Task<bool> Delete(int id)
         {
-            var branch = await Findable(id).FirstOrDefaultAsync();
-            if (branch == null) return false;
-            if (branch.ClosesAt is not { } closesAt || closesAt > _time.GetUtcNow().UtcDateTime)
-                throw new RefusedException("A branch can be removed a week after its closing notice.");
-
             // A hold that already ran out is settled first, so it doesn't count as waiting.
             await _reservations.ExpirePendingReservationsAsync();
+
+            // Leaving before the commit keeps the branch.
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            // Checked and removed in one step, so a notice withdrawn at the same moment counts.
+            var noticedBy = _time.GetUtcNow().UtcDateTime - Branch.ClosingNotice;
+            var removed = await _context.Branches
+                .Where(b => b.Id == id && !b.IsRemoved && b.ClosingAnnouncedAt <= noticedBy)
+                .ExecuteUpdateAsync(set => set.SetProperty(b => b.IsRemoved, true));
+            if (removed == 0)
+                return await Findable(id).AnyAsync()
+                    ? throw new RefusedException("A branch can be removed a week after its closing notice.")
+                    : false;
+
             if (await _context.Reservations.AnyAsync(r => r.BranchId == id && r.Status == ReservationStatus.Pending))
                 throw new RefusedException("Cancel the reservations waiting at this branch first.");
 
-            branch.IsRemoved = true;
-            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             return true;
         }
 

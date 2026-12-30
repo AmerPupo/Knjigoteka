@@ -164,8 +164,10 @@ public class BranchClosingTests(ApiFixture api) : IDisposable
         var kept = await OnlyLoan(customer);
         Assert.True(kept.GetProperty("canKeep").GetBoolean());
         Assert.False(kept.GetProperty("isOverdue").GetBoolean());
-        // Neither an overdue loan nor one of the three they may hold.
-        for (var i = 0; i < 3; i++)
+        // Neither an overdue loan nor one of the three they may hold, so the same title can be had again.
+        await api.Restock(homeStaff, book, copiesForSale: 0, libraryCopies: 1);
+        await customer.Create("/api/Reservations", new { bookId = book, branchId = home });
+        for (var i = 0; i < 2; i++)
         {
             var other = await NewStockedBook(homeStaff, copiesForSale: 0, libraryCopies: 1);
             await customer.Create("/api/Reservations", new { bookId = other, branchId = home });
@@ -175,6 +177,70 @@ public class BranchClosingTests(ApiFixture api) : IDisposable
         Assert.Equal(HttpStatusCode.OK, await homeStaff.Status(HttpMethod.Post, $"/api/Loans/{loan}/return"));
         var me = (await customer.Json("/api/Account/me")).Number();
         Assert.Empty(await customer.Items($"/api/penalty-points/{me}"));
+    }
+
+    [Fact]
+    public async Task A_pickup_cant_be_undone_once_its_branch_is_removed()
+    {
+        var (branch, staff) = await NewStaffedBranch();
+        var book = await NewStockedBook(staff, copiesForSale: 0, libraryCopies: 1);
+        var customer = await api.NewCustomerClient();
+        var reservation = (await customer.Create("/api/Reservations", new { bookId = book, branchId = branch }))
+            .Number();
+        var loan = (await staff.Create("/api/Loans", new { reservationId = reservation })).Number();
+        await api.GiveClosingNoticeAWeekAgo(branch);
+        await (await api.Admin()).Status(HttpMethod.Delete, $"/api/Branches/{branch}");
+
+        // It would wait again at a branch that is gone, run out, and cost a penalty point.
+        Assert.Equal(HttpStatusCode.BadRequest, await staff.Status(HttpMethod.Delete, $"/api/Loans/{loan}"));
+
+        Assert.True((await OnlyLoan(customer)).GetProperty("canKeep").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_notice_withdrawn_while_the_branch_is_being_removed_keeps_it()
+    {
+        var admin = await api.Admin();
+        var branch = await api.NewBranch();
+        await api.GiveClosingNoticeAWeekAgo(branch);
+
+        var removal = await api.SendDuring(
+            $"""UPDATE "Branches" SET "ClosingAnnouncedAt" = NULL WHERE "Id" = {branch}""",
+            () => admin.Status(HttpMethod.Delete, $"/api/Branches/{branch}"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, removal);
+        await admin.Json($"/api/Branches/{branch}");
+    }
+
+    [Fact]
+    public async Task What_is_asked_while_the_notice_is_being_given_is_refused_too()
+    {
+        var (branch, staff) = await NewStaffedBranch();
+        var book = await NewStockedBook(staff, copiesForSale: 0, libraryCopies: 1);
+        var customer = await api.NewCustomerClient();
+        var email = await customer.Email();
+
+        var answers = await api.SendDuring(
+            $"""UPDATE "Branches" SET "ClosingAnnouncedAt" = now() WHERE "Id" = {branch}""",
+            () => Task.WhenAll(
+                customer.Status(HttpMethod.Post, "/api/Reservations", new { bookId = book, branchId = branch }),
+                customer.Status(HttpMethod.Post, "/api/AvailabilityAlert", new { bookId = book, branchId = branch }),
+                staff.Status(HttpMethod.Post, "/api/Loans", new { bookId = book, customerEmail = email }),
+                staff.Status(HttpMethod.Post, "/api/RestockRequests", new { bookId = book, quantityRequested = 1 })));
+
+        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.BadRequest, answer));
+    }
+
+    // Only a row removed by earlier code can be removed without a notice.
+    [Fact]
+    public async Task A_removed_branch_takes_on_nothing_even_without_a_notice()
+    {
+        var (branch, staff) = await NewStaffedBranch();
+        var book = await api.NewBook(warehouseStock: 5);
+        await api.RunSql($"""UPDATE "Branches" SET "IsRemoved" = TRUE WHERE "Id" = {branch}""");
+
+        Assert.Equal(HttpStatusCode.BadRequest, await staff.Status(HttpMethod.Post, "/api/RestockRequests",
+            new { bookId = book, quantityRequested = 1 }));
     }
 
     private static DateTimeOffset ClosesAt(JsonElement branch) => branch.GetProperty("closesAt").GetDateTimeOffset();

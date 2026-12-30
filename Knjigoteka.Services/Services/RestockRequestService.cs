@@ -102,6 +102,7 @@ namespace Knjigoteka.Services.Services
         }
         public override async Task<RestockRequestResponse> Insert(RestockRequestCreate request)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
             await _context.EnsureNotClosingAsync(_accountContext.BranchId ?? throw new UnauthorizedAccessException());
 
             var warehouseStock = await _context.Books
@@ -119,6 +120,7 @@ namespace Knjigoteka.Services.Services
             var entity = MapToEntity(request);
             _context.RestockRequests.Add(entity);
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             var full = await AddInclude(_context.RestockRequests)
                          .FirstOrDefaultAsync(r => r.Id == entity.Id)

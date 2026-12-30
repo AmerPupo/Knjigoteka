@@ -194,6 +194,22 @@ public class ApiFixture : IAsyncLifetime
         await scope.ServiceProvider.GetRequiredService<DatabaseContext>().Database.ExecuteSqlRawAsync(sql);
     }
 
+    /// <summary>
+    /// Makes the change without saving it, as another request still in progress would, sends the requests,
+    /// and then saves it.
+    /// </summary>
+    public async Task<T> SendDuring<T>(string uncommittedSql, Func<Task<T>> send)
+    {
+        using var scope = _api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync(uncommittedSql);
+        var sent = send();
+        await Task.WhenAny(sent, Task.Delay(TimeSpan.FromSeconds(2))); // long enough to get as far as waiting
+        await transaction.CommitAsync();
+        return await sent;
+    }
+
     /// <summary>Straight into the database: no endpoint deactivates an account until deleting one is built.</summary>
     public async Task Deactivate(int accountId)
     {

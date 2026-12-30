@@ -53,11 +53,11 @@ public class LoanService : ILoanService
                 ?? throw new InvalidOperationException("No customer has this email address.");
             bookId = req.BookId;
 
-            await _context.EnsureNotClosingAsync(branchId);
             var shelf = _context.Shelf(branchId, bookId).OnOffer().Where(bb => bb.SupportsLoans);
             if (!await shelf.AnyAsync())
                 throw new InvalidOperationException("Book is not borrowable at this branch.");
             await _reservations.EnsureCanHoldAsync(customerId, bookId, "This customer already has");
+            await _context.EnsureNotClosingAsync(branchId);
             if (!await shelf.TakeLibraryCopyAsync())
                 throw new InvalidOperationException("No library copies are available at this branch.");
         }
@@ -183,6 +183,9 @@ public class LoanService : ILoanService
         if (loan == null) return false;
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        // Undoing at a removed branch would leave a reservation or a copy where nobody can get it.
+        if (loan.ReturnedAt == null) await _context.EnsureNotRemovedAsync(branchId);
 
         // Only the call that removes a loan still out decides what happens to its copy.
         if (await mine.Where(l => l.ReturnedAt == null).ExecuteDeleteAsync() > 0)
