@@ -40,58 +40,45 @@ public class EmployeeService
     }
     public override async Task<EmployeeResponse> Insert(EmployeeInsert request)
     {
-        var employee = MapToEntity(request);
-
-        var account = await _context.Accounts.FindAsync(request.AccountId)
-            ?? throw new Exception("Account not found.");
+        await EnsureBranchExistsAsync(request.BranchId);
+        var account = await _context.Accounts
+            .FirstOrDefaultAsync(a => a.Id == request.AccountId && !a.IsDeactivated)
+            ?? throw new RefusedException("This account doesn't exist.");
+        // An account has one role, so this would take the admin's rights away.
+        if (account.RoleId == RoleIds.Admin)
+            throw new RefusedException("An admin can't also be an employee.");
         // A login carries one branch, so an account is never an employee of two.
         if (await _context.Employees.AnyAsync(e => e.AccountId == request.AccountId && e.IsActive))
-            throw new Exception("This account is already an employee.");
-        account.RoleId = 2;
+            throw new RefusedException("This account is already an employee.");
+        account.RoleId = RoleIds.Employee; // saved together with the new employee
 
-        await _context.Employees.AddAsync(employee);
-        await _context.SaveChangesAsync();
-
-        var full = await _context.Employees
-            .Include(e => e.Account)
-            .Include(e => e.Branch)
-            .FirstOrDefaultAsync(e => e.Id == employee.Id);
-
-        return MapToDto(full!);
+        return await base.Insert(request);
     }
+
     public override async Task<EmployeeResponse> Update(int id, EmployeeUpdate request)
     {
-        var employee = await _context.Employees
-            .Include(e => e.Account)   
-            .Include(e => e.Branch) 
-            .FirstOrDefaultAsync(e => e.Id == id)
-            ?? throw new Exception("Employee not found.");
-
-        MapToEntity(request, employee);
-        await _context.SaveChangesAsync();
-
-        if (employee.Account == null)
-            employee.Account = await _context.Accounts.FindAsync(employee.AccountId);
-        if (employee.Branch == null)
-            employee.Branch = await _context.Branches.FindAsync(employee.BranchId);
-
-        return MapToDto(employee);
+        await EnsureBranchExistsAsync(request.BranchId);
+        return await base.Update(id, request);
     }
 
     public override async Task<bool> Delete(int id)
     {
-        var employee = await _context.Employees.FindAsync(id);
+        // Only a current employee: removing an old record again must not touch the account.
+        var employee = await Findable(id).FirstOrDefaultAsync();
         if (employee == null)
             return false;
 
         employee.IsActive = false;
-
-        var account = await _context.Accounts.FindAsync(employee.AccountId);
-        if (account != null)
-            account.RoleId = 3;
+        employee.Account.RoleId = RoleIds.Customer;
 
         await _context.SaveChangesAsync();
         return true;
+    }
+
+    private async Task EnsureBranchExistsAsync(int branchId)
+    {
+        if (!await _context.Branches.AnyAsync(b => b.Id == branchId && !b.IsRemoved))
+            throw new RefusedException("This branch doesn't exist.");
     }
 
     protected override EmployeeResponse MapToDto(Employee e)

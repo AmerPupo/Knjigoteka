@@ -3,6 +3,7 @@ using Knjigoteka.Model.Responses;
 using Knjigoteka.Model.SearchObjects;
 using Knjigoteka.Services.Database;
 using Knjigoteka.Services.Interfaces;
+using Knjigoteka.Services.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -25,34 +26,24 @@ namespace Knjigoteka.WebAPI.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> GetPhoto(int id, [FromServices] DatabaseContext db)
         {
-            var img = await db.Books
-                .AsNoTracking()
-                .Where(b => b.Id == id)
-                .Select(b => new { b.BookImage, b.BookImageContentType })
-                .FirstOrDefaultAsync();
-
-            if (img == null || img.BookImage == null || img.BookImage.Length == 0)
+            var cover = await db.BookCovers.AsNoTracking().FirstOrDefaultAsync(c => c.BookId == id);
+            if (cover == null)
                 return NotFound();
 
-            var contentType = string.IsNullOrWhiteSpace(img.BookImageContentType)
-                ? "image/png"
-                : img.BookImageContentType;
-
-            return File(img.BookImage, contentType);
+            return File(cover.Image, cover.ContentType ?? "image/png");
         }
 
         [HttpPost("{id:int}/photo")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UploadPhoto(int id, IFormFile file, [FromServices] DatabaseContext db)
         {
-            var book = await db.Books.FindAsync(id);
+            var book = await db.Books.FirstOrDefaultAsync(b => b.Id == id && !b.IsRemoved);
             if (book == null) return NotFound();
             if (file == null || file.Length == 0) return BadRequest("No file.");
 
             using var ms = new MemoryStream();
             await file.CopyToAsync(ms);
-            book.BookImage = ms.ToArray();
-            book.BookImageContentType = file.ContentType;
+            book.Cover = CoverImage.From(ms.ToArray()); // what the sender calls the file is ignored
 
             await db.SaveChangesAsync();
             return Ok();

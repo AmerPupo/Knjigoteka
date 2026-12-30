@@ -72,19 +72,17 @@ public class SaleTests(ApiFixture api)
     public async Task Deleting_a_branch_does_not_delete_its_sales()
     {
         var admin = await api.Admin();
-        var cityId = (await admin.Items("/api/City"))[0].Number();
-        var branch = (await admin.Create("/api/Branches", new
-        {
-            name = $"Branch {Guid.NewGuid():N}", cityId, address = "Test 1", phoneNumber = "035-000-000",
-        })).Number();
+        var branch = await api.NewBranch();
         var employee = await api.NewEmployee(branch);
         var book = await api.NewBook(warehouseStock: 1);
         await api.Restock(employee.App, book, copiesForSale: 1);
         var sale = (await employee.App.Create("/api/Sale", Sale((book, 1)))).Number();
 
+        await api.GiveClosingNoticeAWeekAgo(branch);
+
         var status = await admin.Status(HttpMethod.Delete, $"/api/Branches/{branch}");
 
-        Assert.NotEqual(HttpStatusCode.NoContent, status);
+        Assert.Equal(HttpStatusCode.NoContent, status); // hidden, not deleted
         Assert.Contains(await admin.Items($"/api/Sale?branchId={branch}"), s => s.Number() == sale);
     }
 

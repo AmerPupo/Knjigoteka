@@ -117,18 +117,20 @@ namespace Knjigoteka.Services.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("citext");
 
-                    b.Property<byte[]>("BookImage")
-                        .HasColumnType("bytea");
-
-                    b.Property<string>("BookImageContentType")
-                        .HasColumnType("text");
-
                     b.Property<int>("GenreId")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("HasCover")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("boolean")
+                        .HasComputedColumnSql("\"BookImage\" IS NOT NULL", true);
 
                     b.Property<string>("ISBN")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<bool>("IsRemoved")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("LanguageId")
                         .HasColumnType("integer");
@@ -202,6 +204,26 @@ namespace Knjigoteka.Services.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Knjigoteka.Model.Entities.BookCover", b =>
+                {
+                    b.Property<int>("BookId")
+                        .HasColumnType("integer")
+                        .HasColumnName("Id");
+
+                    b.Property<string>("ContentType")
+                        .HasColumnType("text")
+                        .HasColumnName("BookImageContentType");
+
+                    b.Property<byte[]>("Image")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("BookImage");
+
+                    b.HasKey("BookId");
+
+                    b.ToTable("Books", (string)null);
+                });
+
             modelBuilder.Entity("Knjigoteka.Model.Entities.Branch", b =>
                 {
                     b.Property<int>("Id")
@@ -217,8 +239,14 @@ namespace Knjigoteka.Services.Migrations
                     b.Property<int>("CityId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("ClosingAnnouncedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<TimeOnly>("ClosingTime")
                         .HasColumnType("time without time zone");
+
+                    b.Property<bool>("IsRemoved")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -755,13 +783,13 @@ namespace Knjigoteka.Services.Migrations
                     b.HasOne("Knjigoteka.Model.Entities.Genre", "Genre")
                         .WithMany("Books")
                         .HasForeignKey("GenreId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Knjigoteka.Model.Entities.Language", "Language")
                         .WithMany("Books")
                         .HasForeignKey("LanguageId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Genre");
@@ -788,12 +816,21 @@ namespace Knjigoteka.Services.Migrations
                     b.Navigation("Branch");
                 });
 
+            modelBuilder.Entity("Knjigoteka.Model.Entities.BookCover", b =>
+                {
+                    b.HasOne("Knjigoteka.Model.Entities.Book", null)
+                        .WithOne("Cover")
+                        .HasForeignKey("Knjigoteka.Model.Entities.BookCover", "BookId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Knjigoteka.Model.Entities.Branch", b =>
                 {
                     b.HasOne("Knjigoteka.Model.Entities.City", "City")
                         .WithMany()
                         .HasForeignKey("CityId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("City");
@@ -1049,6 +1086,8 @@ namespace Knjigoteka.Services.Migrations
             modelBuilder.Entity("Knjigoteka.Model.Entities.Book", b =>
                 {
                     b.Navigation("BookBranches");
+
+                    b.Navigation("Cover");
 
                     b.Navigation("Ratings");
                 });

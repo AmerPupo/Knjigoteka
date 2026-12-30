@@ -6,6 +6,7 @@ using Knjigoteka.Model.Responses;
 using Knjigoteka.Model.SearchObjects;
 using Knjigoteka.Services.Database;
 using Knjigoteka.Services.Interfaces;
+using Knjigoteka.Services.Utilities;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
 
@@ -32,7 +33,7 @@ namespace Knjigoteka.Services.Services
                 .Include(bb => bb.Book).ThenInclude(b => b.Genre)
                 .Include(bb => bb.Book).ThenInclude(b => b.Language)
                 .Include(bb => bb.Branch).ThenInclude(b => b.City)
-                .AsQueryable();
+                .OnOffer();
             if (string.IsNullOrWhiteSpace(search.FTS)
                 && search.BranchId <= 0
                 && search.BookId <= 0)
@@ -178,6 +179,7 @@ namespace Knjigoteka.Services.Services
                 .Include(bb => bb.Book).ThenInclude(b => b.Genre)
                 .Include(bb => bb.Book).ThenInclude(b => b.Language)
                 .Include(bb => bb.Branch).ThenInclude(b => b.City)
+                .OnOffer()
                 .Where(bb => bb.BookId == bookId && (bb.CopiesForSale > 0 || bb.LibraryCopies > 0));
 
             var result = await query

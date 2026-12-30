@@ -46,8 +46,7 @@ namespace Knjigoteka.Services.Services
             if (dto.Quantity < 0)
                 throw new ArgumentException("Quantity must be >= 0.");
 
-            // Ensure the book exists
-            var book = await _db.Books.FindAsync(dto.BookId)
+            var book = await _db.Books.FirstOrDefaultAsync(b => b.Id == dto.BookId && !b.IsRemoved)
                        ?? throw new KeyNotFoundException("Book not found.");
 
             var item = await _db.CartItems

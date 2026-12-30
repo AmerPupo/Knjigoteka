@@ -53,10 +53,11 @@ public class LoanService : ILoanService
                 ?? throw new InvalidOperationException("No customer has this email address.");
             bookId = req.BookId;
 
-            var shelf = _context.Shelf(branchId, bookId).Where(bb => bb.SupportsLoans);
+            var shelf = _context.Shelf(branchId, bookId).OnOffer().Where(bb => bb.SupportsLoans);
             if (!await shelf.AnyAsync())
                 throw new InvalidOperationException("Book is not borrowable at this branch.");
             await _reservations.EnsureCanHoldAsync(customerId, bookId, "This customer already has");
+            await _context.EnsureNotClosingAsync(branchId);
             if (!await shelf.TakeLibraryCopyAsync())
                 throw new InvalidOperationException("No library copies are available at this branch.");
         }
@@ -90,9 +91,11 @@ public class LoanService : ILoanService
     {
         var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
 
-        var loan = await _context.Loans.AsNoTracking().FirstOrDefaultAsync(l => l.Id == loanId);
+        var loan = await _context.Loans.AsNoTracking().Include(l => l.Branch).FirstOrDefaultAsync(l => l.Id == loanId);
 
-        if (loan == null || loan.BranchId != branchId) return false;
+        // A removed branch may have no staff left, so its books come back at any branch.
+        // shortcut: the copy counts on the removed branch's shelf; counting it here needs stock transfers.
+        if (loan == null || (loan.BranchId != branchId && !loan.Branch.IsRemoved)) return false;
 
         var returnedAt = _time.GetUtcNow().UtcDateTime;
         await using (var transaction = await _context.Database.BeginTransactionAsync())
@@ -105,14 +108,14 @@ public class LoanService : ILoanService
 
             await _context.Shelf(loan.BranchId, loan.BookId).ReturnLibraryCopyAsync();
 
-            if (returnedAt > loan.DueDate)
+            if (returnedAt > loan.DueDate && !loan.Branch.IsRemoved)
                 await _penaltyPointService.AddAsync(loan.CustomerId, "Returned after the due date", returnedAt);
 
             await transaction.CommitAsync();
         }
 
         var alerts = await _context.AvailabilityAlerts
-           .Where(a => a.BookId == loan.BookId && a.BranchId == branchId)
+           .Where(a => a.BookId == loan.BookId && a.BranchId == loan.BranchId)
            .Include(a => a.Customer)
            .ToListAsync();
 
@@ -142,7 +145,9 @@ public class LoanService : ILoanService
         var branchId = _accountContext.BranchId ?? throw new UnauthorizedAccessException();
         var items = await _context.Loans
             .Include(l => l.Book).Include(l => l.Branch).Include(l => l.Customer)
-            .Where(l => l.CustomerId == customerId && l.BranchId == branchId)
+            // and what is still out from a removed branch, so it can be returned here
+            .Where(l => l.CustomerId == customerId
+                && (l.BranchId == branchId || (l.Branch.IsRemoved && l.ReturnedAt == null)))
             .OrderByDescending(l => l.BorrowedAt)
             .ToListAsync();
         return items.Select(MapToDto).ToList();
@@ -179,6 +184,9 @@ public class LoanService : ILoanService
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
+        // Undoing at a removed branch would leave a reservation or a copy where nobody can get it.
+        if (loan.ReturnedAt == null) await _context.EnsureNotRemovedAsync(branchId);
+
         // Only the call that removes a loan still out decides what happens to its copy.
         if (await mine.Where(l => l.ReturnedAt == null).ExecuteDeleteAsync() > 0)
         {
@@ -208,7 +216,9 @@ public class LoanService : ILoanService
         DueDate = l.DueDate,
         ReturnedAt = l.ReturnedAt,
         ReturnedAfterDueDate = l.ReturnedAfterDueDate,
-        IsOverdue = l.ReturnedAt == null && l.DueDate < _time.GetUtcNow().UtcDateTime,
+        IsOverdue = l.ReturnedAt == null && l.DueDate < _time.GetUtcNow().UtcDateTime && l.Branch?.IsRemoved != true,
+        BranchClosesAt = l.Branch?.ClosesAt,
+        CanKeep = l.ReturnedAt == null && l.Branch?.IsRemoved == true,
         PhotoEndpoint = $"/api/books/{l.BookId}/photo",
     };
 }

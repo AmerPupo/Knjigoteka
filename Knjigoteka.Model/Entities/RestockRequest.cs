@@ -35,7 +35,8 @@ namespace Knjigoteka.Model.Entities
         Pending,
         Approved,
         Received,
-        Rejected
+        Rejected,
+        Returned // sent, then turned back before it arrived
     }
 
 }

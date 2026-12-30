@@ -22,6 +22,14 @@ namespace Knjigoteka.WebAPI.Controllers
             : base(logger, service) {
             _service = service;
         }
+        /// <summary>Says the branch will close. It can be removed a week later.</summary>
+        [HttpPost("{id}/closing-notice")]
+        public Task<BranchResponse> AnnounceClosing(int id) => _service.AnnounceClosingAsync(id);
+
+        [HttpDelete("{id}/closing-notice")]
+        public async Task<IActionResult> WithdrawClosing(int id) =>
+            await _service.WithdrawClosingAsync(id) ? NoContent() : NotFound();
+
         [HttpPost("{id}/report")]
         [Authorize(Roles = "Admin")]
         public async Task<BranchReportResponse> GetReport(int id, [FromBody] BranchReportRequest req)

@@ -11,4 +11,10 @@ namespace Knjigoteka.Model.Entities
 
         public ICollection<Account> Accounts { get; set; } = new List<Account>();
     }
+
+    /// <summary>The roles' ids, in the order the database gets them.</summary>
+    public static class RoleIds
+    {
+        public const int Admin = 1, Employee = 2, Customer = 3;
+    }
 }

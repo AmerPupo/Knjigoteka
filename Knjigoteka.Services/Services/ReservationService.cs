@@ -108,7 +108,8 @@ namespace Knjigoteka.Services.Services
 
             await EnsureCanHoldAsync(customerId, request.BookId, "You already have");
 
-            var shelf = _context.Shelf(request.BranchId, request.BookId).Where(b => b.SupportsLoans);
+            await _context.EnsureNotClosingAsync(request.BranchId);
+            var shelf = _context.Shelf(request.BranchId, request.BookId).OnOffer().Where(b => b.SupportsLoans);
             if (!await shelf.TakeLibraryCopyAsync())
                 throw new InvalidOperationException(await shelf.AnyAsync()
                     ? "All library copies of this book at this branch are taken."
@@ -133,13 +134,13 @@ namespace Knjigoteka.Services.Services
                 throw new InvalidOperationException($"{whoHas} {PenaltyPoint.ActiveToBlock} or more active penalty points.");
 
             var now = _time.GetUtcNow().UtcDateTime;
-            if (await _context.Loans.AnyAsync(l => l.CustomerId == customerId && l.ReturnedAt == null && l.DueDate < now))
+            if (await _context.Loans.ToReturn().AnyAsync(l => l.CustomerId == customerId && l.DueDate < now))
                 throw new InvalidOperationException($"{whoHas} an overdue loan.");
 
             var heldBookIds = await _context.Reservations
                 .Where(r => r.CustomerId == customerId && r.Status == ReservationStatus.Pending)
                 .Select(r => r.BookId)
-                .Concat(_context.Loans.Where(l => l.CustomerId == customerId && l.ReturnedAt == null).Select(l => l.BookId))
+                .Concat(_context.Loans.ToReturn().Where(l => l.CustomerId == customerId).Select(l => l.BookId))
                 .ToListAsync();
             if (heldBookIds.Contains(bookId))
                 throw new InvalidOperationException($"{whoHas} this book, reserved or on loan.");

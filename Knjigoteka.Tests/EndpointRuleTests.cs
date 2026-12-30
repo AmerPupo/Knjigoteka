@@ -41,6 +41,8 @@ public class EndpointRuleTests(ApiFixture api)
         ["PUT api/Branches/{id}"] = Who.Admin,
         ["DELETE api/Branches/{id}"] = Who.Admin,
         ["POST api/Branches/{id}/report"] = Who.Admin,
+        ["POST api/Branches/{id}/closing-notice"] = Who.Admin,
+        ["DELETE api/Branches/{id}/closing-notice"] = Who.Admin,
 
         ["GET api/branches/inventory"] = Who.LoggedIn,
         ["GET api/branches/inventory/availability/{bookId}"] = Who.LoggedIn,

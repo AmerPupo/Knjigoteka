@@ -5,6 +5,7 @@ using Knjigoteka.Model.Responses;
 using Knjigoteka.Model.SearchObjects;
 using Knjigoteka.Services.Database;
 using Knjigoteka.Services.Interfaces;
+using Knjigoteka.Services.Utilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.ML;
 using System;
@@ -28,6 +29,7 @@ namespace Knjigoteka.Services.Services
 
         protected override IQueryable<Book> ApplyFilter(IQueryable<Book> query, BookSearchObject? search)
         {
+            query = query.Where(b => !b.IsRemoved);
             if (search == null) return query;
 
             if (!string.IsNullOrWhiteSpace(search.FTS))
@@ -47,18 +49,6 @@ namespace Knjigoteka.Services.Services
 
             return query;
         }
-        public override async Task<BookResponse> GetById(int id)
-        {
-            var entity = await _context.Books
-                .Include(b => b.Genre)
-                .Include(b => b.Language)
-                .Include(b => b.BookBranches)
-                .Include(b => b.Ratings)
-                .FirstOrDefaultAsync(b => b.Id == id)
-                ?? throw new KeyNotFoundException("Book not found.");
-
-            return MapToDto(entity);
-        }
         protected override IQueryable<Book> AddInclude(IQueryable<Book> query)
         {
             return query
@@ -67,32 +57,20 @@ namespace Knjigoteka.Services.Services
                 .Include(b => b.BookBranches)
                 .Include(b => b.Ratings);
         }
-        public override async Task<BookResponse> Update(int id, BookUpdate request)
+        // Hidden, not deleted. What was only waiting for the book goes, since it can't be had any more.
+        public override async Task<bool> Delete(int id)
         {
-            var entity = await _context.Books
-                .Include(b => b.Genre)
-                .Include(b => b.Language)
-                .FirstOrDefaultAsync(b => b.Id == id)
-                ?? throw new Exception("Book not found.");
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            var removed = await _context.Books.Where(b => b.Id == id && !b.IsRemoved)
+                .ExecuteUpdateAsync(set => set.SetProperty(b => b.IsRemoved, true));
+            if (removed == 0) return false;
 
-            MapToEntity(request, entity);
-            await _context.SaveChangesAsync();
-            await _context.Entry(entity).Reference(b => b.Genre).LoadAsync();
-            await _context.Entry(entity).Reference(b => b.Language).LoadAsync();
-            return MapToDto(entity);
-        }
-        public override async Task<BookResponse> Insert(BookInsert request)
-        {
-            var entity = MapToEntity(request);
-            await _context.Set<Book>().AddAsync(entity);
-            await _context.SaveChangesAsync();
+            await _context.CartItems.Where(c => c.BookId == id).ExecuteDeleteAsync();
+            await _context.AvailabilityAlerts.Where(a => a.BookId == id).ExecuteDeleteAsync();
+            await _context.CancelRestocksAsync(r => r.BookId == id);
 
-            var reloaded = await _context.Books
-                .Include(b => b.Genre)
-                .Include(b => b.Language)
-                .FirstOrDefaultAsync(b => b.Id == entity.Id);
-
-            return MapToDto(reloaded!);
+            await transaction.CommitAsync();
+            return true;
         }
 
         protected override BookResponse MapToDto(Book e)
@@ -115,12 +93,15 @@ namespace Knjigoteka.Services.Services
                 CalculatedTotalQuantity = (e.BookBranches?.Sum(bb => bb.LibraryCopies + bb.CopiesForSale) ?? 0) + e.WarehouseStock,
                 ShortDescription = e.ShortDescription,
                 Price = e.Price,
-                HasImage = e.BookImage != null && e.BookImage.Length > 0,
+                HasImage = e.HasCover,
                 PhotoEndpoint = $"/books/{e.Id}/photo",
                 AverageRating = avg,
                 RatingsCount = e.Ratings.Count(),
             };
         }
+
+        private static BookCover? NewCover(BookInsert request) =>
+            request.BookImage is { Length: > 0 } file ? CoverImage.From(file) : null;
 
         protected override Book MapToEntity(BookInsert request)
         {
@@ -135,7 +116,7 @@ namespace Knjigoteka.Services.Services
                 WarehouseStock = request.WarehouseStock,
                 ShortDescription = request.ShortDescription,
                 Price = request.Price,
-                BookImage = request.BookImage
+                Cover = NewCover(request)
             };
         }
         protected override void MapToEntity(BookUpdate request, Book entity)
@@ -149,8 +130,8 @@ namespace Knjigoteka.Services.Services
             entity.WarehouseStock = request.WarehouseStock;
             entity.ShortDescription = request.ShortDescription;
             entity.Price = request.Price;
-            if (request.BookImage != null && request.BookImage.Length > 0)
-                entity.BookImage = request.BookImage;
+            if (NewCover(request) is { } cover)
+                entity.Cover = cover;
         }
         public async Task<List<BookResponse>> RecommendAsync(int bookId, int take = 3)
         {
@@ -192,7 +173,7 @@ namespace Knjigoteka.Services.Services
             if (_model is null || _ml is null)
                 return new List<BookResponse>();
             var candidates = await _context.Books
-                .Where(b => b.Id != bookId)
+                .Where(b => b.Id != bookId && !b.IsRemoved)
                 .Include(b => b.Genre)
                 .Include(b => b.Language)
                 .Include(b => b.BookBranches)

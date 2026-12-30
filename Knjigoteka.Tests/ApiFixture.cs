@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -7,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
@@ -16,7 +19,7 @@ namespace Knjigoteka.Tests;
 /// <summary>The real API, running in memory against a new, empty Postgres in Docker.</summary>
 public class ApiFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17").Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:18").Build(); // the version online
     private WebApplicationFactory<Program> _api = null!;
 
     public const string AdminEmail = "owner@example.com";
@@ -50,11 +53,15 @@ public class ApiFixture : IAsyncLifetime
         // With no queue the real service runs on empty settings, so a developer's .env can't give it one.
         _api = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
             host.ConfigureTestServices(services => services
+                .ConfigureDbContext<DatabaseContext>(options => options.AddInterceptors(Sql))
                 .AddSingleton<TimeProvider>(Clock)
                 .AddSingleton<IRabbitMQService>(WithQueue
                     ? new FakeQueue()
                     : new RabbitMQService(new ConfigurationBuilder().Build()))));
     }
+
+    /// <summary>The queries the API sends to its database.</summary>
+    public SqlLog Sql { get; } = new();
 
     /// <summary>The clock the API reads for the 48 hours a reservation lasts.</summary>
     public TestClock Clock { get; } = new();
@@ -113,17 +120,60 @@ public class ApiFixture : IAsyncLifetime
     }
 
     /// <summary>A book of its own, so a test's stock isn't shared with other tests.</summary>
-    public async Task<int> NewBook(int warehouseStock)
+    public async Task<int> NewBook(int warehouseStock, Dictionary<string, object?>? changes = null)
     {
         var admin = await Admin();
-        var genreId = (await admin.Items("/api/Genres"))[0].Number();
-        var languageId = (await admin.Items("/api/Languages"))[0].Number();
-        var book = await admin.Create("/api/Books", new
+        var book = await NewBookRequest(warehouseStock);
+        foreach (var (field, value) in changes ?? [])
+            book[field] = value;
+        return (await admin.Create("/api/Books", book)).Number();
+    }
+
+    /// <summary>What the admin's app sends to add a book.</summary>
+    public async Task<Dictionary<string, object?>> NewBookRequest(int warehouseStock = 0)
+    {
+        var admin = await Admin();
+        return new()
         {
-            title = $"Book {Guid.NewGuid():N}", author = "Test Author", genreId, languageId, isbn = "9789958000000",
-            year = 2000, warehouseStock, shortDescription = "For a test.", price = 10, bookImage = "",
-        });
-        return book.Number();
+            ["title"] = $"Book {Guid.NewGuid():N}",
+            ["author"] = "Test Author",
+            ["genreId"] = (await admin.Items("/api/Genres"))[0].Number(),
+            ["languageId"] = (await admin.Items("/api/Languages"))[0].Number(),
+            ["isbn"] = "9789958000000",
+            ["year"] = 2000,
+            ["warehouseStock"] = warehouseStock,
+            ["shortDescription"] = "For a test.",
+            ["price"] = 10,
+        };
+    }
+
+    /// <summary>A branch of its own, so a test can remove it.</summary>
+    public async Task<int> NewBranch(int? cityId = null)
+    {
+        var branch = await NewBranchRequest();
+        branch["cityId"] = cityId ?? branch["cityId"];
+        return (await (await Admin()).Create("/api/Branches", branch)).Number();
+    }
+
+    /// <summary>What the admin's app sends to add a branch.</summary>
+    public async Task<Dictionary<string, object?>> NewBranchRequest() => new()
+    {
+        ["name"] = $"Branch {Guid.NewGuid():N}",
+        ["cityId"] = (await (await Admin()).Items("/api/City"))[0].Number(),
+        ["address"] = "Test 1",
+        ["phoneNumber"] = "035-000-000",
+        ["openingTime"] = "08:00:00",
+        ["closingTime"] = "20:00:00",
+    };
+
+    /// <summary>Gives the closing notice as if it had been a week ago, so the branch can be removed now.</summary>
+    public async Task GiveClosingNoticeAWeekAgo(int branch)
+    {
+        var admin = await Admin();
+        var stopped = Clock.StoppedAt;
+        Clock.StoppedAt = Clock.GetUtcNow().AddDays(-7);
+        (await admin.PostAsync($"/api/Branches/{branch}/closing-notice", null)).EnsureSuccessStatusCode();
+        Clock.StoppedAt = stopped;
     }
 
     /// <summary>Moves copies from the central warehouse to the employee's branch, the way staff do it.</summary>
@@ -142,6 +192,22 @@ public class ApiFixture : IAsyncLifetime
     {
         using var scope = _api.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<DatabaseContext>().Database.ExecuteSqlRawAsync(sql);
+    }
+
+    /// <summary>
+    /// Makes the change without saving it, as another request still in progress would, sends the requests,
+    /// and then saves it.
+    /// </summary>
+    public async Task<T> SendDuring<T>(string uncommittedSql, Func<Task<T>> send)
+    {
+        using var scope = _api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync(uncommittedSql);
+        var sent = send();
+        await Task.WhenAny(sent, Task.Delay(TimeSpan.FromSeconds(2))); // long enough to get as far as waiting
+        await transaction.CommitAsync();
+        return await sent;
     }
 
     /// <summary>Straight into the database: no endpoint deactivates an account until deleting one is built.</summary>
@@ -200,6 +266,22 @@ public class TestClock : TimeProvider
 {
     public DateTimeOffset? StoppedAt { get; set; }
     public override DateTimeOffset GetUtcNow() => StoppedAt ?? base.GetUtcNow();
+}
+
+/// <summary>For what no answer shows: which columns a request made the database read.</summary>
+public class SqlLog : DbCommandInterceptor
+{
+    private readonly ConcurrentQueue<string> _reads = new();
+
+    public IReadOnlyCollection<string> Reads => _reads;
+    public void Clear() => _reads.Clear();
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+        CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        _reads.Enqueue(command.CommandText);
+        return ValueTask.FromResult(result);
+    }
 }
 
 /// <summary>The queue is faked: every message is taken and goes nowhere.</summary>

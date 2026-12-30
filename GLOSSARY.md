@@ -10,6 +10,10 @@ A chain of branches that both sells books and lends them. Customers use a mobile
 A physical location where books are sold and lent.
 _Avoid_: Store, shop, radnja, filijala, poslovnica
 
+**Closing notice**:
+The admin's announcement that a branch will close, given at least a week before the branch is removed.
+_Avoid_: Shutdown, deactivation
+
 **Central warehouse**:
 The stock that orders are delivered from and that branches are restocked from.
 _Avoid_: Central stock, main branch
@@ -43,11 +47,11 @@ A time-limited hold on a library copy at one branch, waiting for the customer to
 _Avoid_: Booking, pre-order
 
 **Loan**:
-A library copy the customer has taken home and has to return by a due date.
+A library copy the customer has taken home and has to return by a due date. If its branch is removed, the customer may keep it: it no longer counts toward their limit, and they can reserve or borrow the same title again.
 _Avoid_: Borrowing, rental
 
 **Overdue**:
-A loan that is past its due date and has not been returned.
+A loan that is past its due date and has not been returned. A loan from a removed branch is never overdue.
 _Avoid_: Late
 
 **Availability alert**:
@@ -59,7 +63,7 @@ A customer's score from 1 to 5 for a book they have received or returned.
 _Avoid_: Review
 
 **Penalty point**:
-A mark against a customer for returning a loan late or letting a reservation expire. It stops counting after a fixed period.
+A mark against a customer for returning an overdue loan or letting a reservation expire. It stops counting after a fixed period.
 _Avoid_: Fine, strike
 
 **Blocked**:
