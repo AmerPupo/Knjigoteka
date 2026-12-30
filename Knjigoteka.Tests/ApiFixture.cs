@@ -196,6 +196,22 @@ public class ApiFixture : IAsyncLifetime
             .EnsureSuccessStatusCode();
     }
 
+    /// <summary>The customer orders one copy, paying cash. Returns the order's id.</summary>
+    public async Task<int> Order(HttpClient customer, int bookId)
+    {
+        await customer.Create("/api/Cart", new { bookId, quantity = 1 });
+        return (await customer.Create("/api/Order/checkout", new { deliveryAddress = "Test 1" })).Number();
+    }
+
+    /// <summary>The customer receives the book: they order it and the admin takes it to delivered.</summary>
+    public async Task Deliver(HttpClient customer, int bookId)
+    {
+        var order = await Order(customer, bookId);
+        var admin = await Admin();
+        foreach (var step in new[] { "approve", "ship", "deliver" })
+            (await admin.PostAsync($"/api/Order/{order}/{step}", null)).EnsureSuccessStatusCode();
+    }
+
     /// <summary>Straight into the database, past every rule the code has.</summary>
     public async Task RunSql(string sql)
     {

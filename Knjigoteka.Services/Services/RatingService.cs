@@ -36,6 +36,43 @@ public class RatingService
         return query.Where(r => r.CustomerId == accountId);
     }
 
+    // Borrowed by this customer, returned or not, or delivered to them.
+    private IQueryable<int> EligibleBookIds(int customerId) =>
+        _context.OrderItems
+            .Where(i => i.Order.CustomerId == customerId && i.Order.Status == OrderStatus.Delivered)
+            .Select(i => i.BookId)
+            .Union(_context.Loans
+                .Where(l => l.CustomerId == customerId)
+                .Select(l => l.BookId));
+
+    public Task<List<int>> GetEligibleBookIdsAsync() => EligibleBookIds(_accountContext.AccountId).ToListAsync();
+
+    private async Task EnsureEligibleAsync(int bookId)
+    {
+        if (!await EligibleBookIds(_accountContext.AccountId).AnyAsync(id => id == bookId))
+            throw new RefusedException("You can rate a book after you borrowed it or it was delivered to you.");
+    }
+
+    public override async Task<RatingResponse> Insert(RatingInsert req)
+    {
+        var customerId = _accountContext.AccountId;
+        await EnsureEligibleAsync(req.BookId);
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _context.LockAccountAsync(customerId); // a double tap must change the rating, not add a second
+
+        var rating = await _context.Ratings
+            .FirstOrDefaultAsync(r => r.CustomerId == customerId && r.BookId == req.BookId);
+        if (rating == null)
+            _context.Ratings.Add(rating = MapToEntity(req));
+        else
+            rating.Score = req.Score;
+
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return await GetById(rating.Id);
+    }
+
     public override async Task<RatingResponse> GetById(int id)
     {
         var entity = await Visible(AddInclude(_context.Ratings)).FirstOrDefaultAsync(r => r.Id == id)
@@ -64,6 +101,7 @@ public class RatingService
             .FirstOrDefaultAsync(r => r.Id == id && r.CustomerId == _accountContext.AccountId)
             ?? throw new KeyNotFoundException("Rating not found.");
 
+        await EnsureEligibleAsync(entity.BookId);
         MapToEntity(req, entity);
         await _context.SaveChangesAsync();
         return MapToDto(entity);

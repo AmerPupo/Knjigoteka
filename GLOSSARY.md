@@ -63,7 +63,7 @@ A customer's request to be emailed when a book has a free library copy at a chos
 _Avoid_: Notification request, waiting list, queue
 
 **Rating**:
-A customer's score from 1 to 5 for a book they have received or returned.
+A customer's score from 1 to 5 for a book they have borrowed or received.
 _Avoid_: Review
 
 **Penalty point**:

@@ -28,7 +28,9 @@ public class RatingController : BaseCRUDController<RatingResponse, RatingSearchO
     [HttpGet("mine")]
     public async Task<List<RatingResponse>> GetMine()
         => await _service.GetByCustomerAsync(_accountContext.AccountId);
- 
 
-
+    /// <summary>The ids of the books the caller may rate, or change their rating of.</summary>
+    [HttpGet("eligible")]
+    public async Task<List<int>> GetEligible()
+        => await _service.GetEligibleBookIdsAsync();
 }

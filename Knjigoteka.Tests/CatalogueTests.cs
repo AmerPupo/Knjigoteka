@@ -60,9 +60,10 @@ public class CatalogueTests(ApiFixture api)
     public async Task A_books_details_have_its_price_rating_and_branches()
     {
         var (home, _) = await api.Branches();
-        var book = await api.NewBook(warehouseStock: 1);
+        var book = await api.NewBook(warehouseStock: 2);
         await api.Restock(await api.Employee(), book, copiesForSale: 1);
         var customer = await api.NewCustomerClient();
+        await api.Deliver(customer, book);
         await customer.Create("/api/Rating", new { bookId = book, score = 4 });
 
         var details = await customer.Json($"/api/Books/{book}");

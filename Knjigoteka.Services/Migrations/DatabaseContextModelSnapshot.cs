@@ -585,7 +585,8 @@ namespace Knjigoteka.Services.Migrations
 
                     b.HasIndex("BookId");
 
-                    b.HasIndex("CustomerId");
+                    b.HasIndex("CustomerId", "BookId")
+                        .IsUnique();
 
                     b.ToTable("Ratings");
                 });
