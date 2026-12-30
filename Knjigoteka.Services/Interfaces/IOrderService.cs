@@ -1,4 +1,5 @@
-﻿using Knjigoteka.Model.Requests;
+﻿using Knjigoteka.Model.Entities;
+using Knjigoteka.Model.Requests;
 using Knjigoteka.Model.Responses;
 using Knjigoteka.Model.SearchObjects;
 using Microsoft.AspNetCore.Mvc;
@@ -14,8 +15,11 @@ namespace Knjigoteka.Services.Interfaces
     {
         Task<OrderResponse> CheckoutAsync(OrderCreate dto);
         Task<List<OrderResponse>> GetMyOrdersAsync();
-        Task<List<OrderResponse>> GetAllAsync();
-        Task<bool> ApproveAsync(int id);
-        Task<bool> RejectAsync(int id);
+        Task<List<OrderResponse>> GetAllAsync(OrderStatus? status);
+        Task ApproveAsync(int id);
+        Task ShipAsync(int id);
+        Task DeliverAsync(int id);
+        Task RejectAsync(int id);
+        Task CancelAsync(int id);
     }
 }

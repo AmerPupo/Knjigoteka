@@ -106,6 +106,9 @@ public class EndpointRuleTests(ApiFixture api)
         ["GET api/Order"] = Who.Admin,
         ["POST api/Order/{id:int}/approve"] = Who.Admin,
         ["POST api/Order/{id:int}/reject"] = Who.Admin,
+        ["POST api/Order/{id:int}/ship"] = Who.Admin,
+        ["POST api/Order/{id:int}/deliver"] = Who.Admin,
+        ["POST api/Order/{id:int}/cancel"] = Who.LoggedIn,
 
         ["GET api/penalty-points/{customerId:int}"] = Who.LoggedIn,
         ["DELETE api/penalty-points/{id:int}"] = Who.Admin,

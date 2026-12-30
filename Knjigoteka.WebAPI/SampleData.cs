@@ -197,8 +197,14 @@ namespace Knjigoteka.WebAPI
                 CustomerId = demoCustomer.Id,
                 OrderDate = DateTime.UtcNow.AddDays(-2),
                 DeliveryAddress = "Sample Street 123, Tuzla",
-                PaymentMethod = "CashOnDelivery",
-                TotalAmount = 41.40m
+                PaymentMethod = Order.CashOnDelivery,
+                DeliveryFee = 5, // the books cost less than 50
+                TotalAmount = 45,
+                OrderItems =
+                {
+                    new OrderItem { BookId = books[0].Id, Quantity = 1, UnitPrice = books[0].Price },
+                    new OrderItem { BookId = books[1].Id, Quantity = 1, UnitPrice = books[1].Price },
+                }
             });
             db.PenaltyPoints.Add(new PenaltyPoint
             {

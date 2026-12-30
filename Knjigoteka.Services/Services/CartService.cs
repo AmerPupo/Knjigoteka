@@ -44,7 +44,11 @@ namespace Knjigoteka.Services.Services
         public async Task<CartResponse> UpsertAsync(CartItemUpsert dto)
         {
             if (dto.Quantity < 0)
-                throw new ArgumentException("Quantity must be >= 0.");
+                throw new RefusedException("The number of copies can't be negative.");
+
+            // A double tap must not put the same book in the cart twice.
+            await using var transaction = await _db.Database.BeginTransactionAsync();
+            await _db.HoldAccountAsync(_accountContext.AccountId);
 
             var book = await _db.Books.FirstOrDefaultAsync(b => b.Id == dto.BookId && !b.IsRemoved)
                        ?? throw new KeyNotFoundException("Book not found.");
@@ -58,9 +62,13 @@ namespace Knjigoteka.Services.Services
                 {
                     _db.CartItems.Remove(item);
                     await _db.SaveChangesAsync();
+                    await transaction.CommitAsync();
                 }
                 return await GetAsync();
             }
+
+            if (dto.Quantity > book.WarehouseStock)
+                throw new RefusedException($"Only {book.WarehouseStock} of '{book.Title}' can be ordered.");
 
             if (item == null)
             {
@@ -79,6 +87,7 @@ namespace Knjigoteka.Services.Services
             }
 
             await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
             return await GetAsync();
         }
 

@@ -1,4 +1,5 @@
-﻿using Knjigoteka.Model.Requests;
+﻿using Knjigoteka.Model.Entities;
+using Knjigoteka.Model.Requests;
 using Knjigoteka.Model.Responses;
 using Knjigoteka.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -16,58 +17,34 @@ namespace Knjigoteka.WebAPI.Controllers
         [Authorize(Roles = "Customer,Admin,Employee")]
         [HttpPost("checkout")]
         public async Task<ActionResult<OrderResponse>> Checkout([FromBody] OrderCreate dto)
-        {
-            try
-            {
-                var res = await _service.CheckoutAsync(dto);
-                return CreatedAtAction(nameof(GetMyOrders), new { }, res);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(ex.Message);
-            }
-            catch (KeyNotFoundException)
-            {
-                return NotFound();
-            }
-        }
+            => CreatedAtAction(nameof(GetMyOrders), new { }, await _service.CheckoutAsync(dto));
 
         [Authorize(Roles = "Customer,Admin,Employee")]
         [HttpGet("mine")]
         public Task<List<OrderResponse>> GetMyOrders() => _service.GetMyOrdersAsync();
 
+        [Authorize(Roles = "Customer,Admin,Employee")]
+        [HttpPost("{id:int}/cancel")]
+        public Task Cancel(int id) => _service.CancelAsync(id);
+
         [Authorize(Roles = "Admin")]
         [HttpGet]
-        public Task<List<OrderResponse>> GetAll() => _service.GetAllAsync();
+        public Task<List<OrderResponse>> GetAll([FromQuery] OrderStatus? status) => _service.GetAllAsync(status);
+
         [Authorize(Roles = "Admin")]
         [HttpPost("{id:int}/approve")]
-        public async Task<IActionResult> Approve(int id)
-        {
-            try
-            {
-                var ok = await _service.ApproveAsync(id);
-                return ok ? Ok() : NotFound();
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
-        }
+        public Task Approve(int id) => _service.ApproveAsync(id);
 
         [Authorize(Roles = "Admin")]
         [HttpPost("{id:int}/reject")]
-        public async Task<IActionResult> Reject(int id)
-        {
-            try
-            {
-                var ok = await _service.RejectAsync(id);
-                return ok ? Ok() : NotFound();
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
-        }
+        public Task Reject(int id) => _service.RejectAsync(id);
 
+        [Authorize(Roles = "Admin")]
+        [HttpPost("{id:int}/ship")]
+        public Task Ship(int id) => _service.ShipAsync(id);
+
+        [Authorize(Roles = "Admin")]
+        [HttpPost("{id:int}/deliver")]
+        public Task Deliver(int id) => _service.DeliverAsync(id);
     }
 }

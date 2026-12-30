@@ -15,8 +15,10 @@ namespace Knjigoteka.Model.Entities
         public DateTime OrderDate { get; set; } = DateTime.UtcNow;
         [Precision(18, 2)]
         public decimal TotalAmount { get; set; }
+        [Precision(18, 2)]
+        public decimal DeliveryFee { get; set; } // part of TotalAmount
         [Required]
-        public string PaymentMethod { get; set; } = null!; // e.g. "CashOnDelivery", "Stripe"
+        public string PaymentMethod { get; set; } = null!; // only CashOnDelivery so far
         [Required]
         public string DeliveryAddress { get; set; } = null!;
         [Required]
@@ -25,6 +27,11 @@ namespace Knjigoteka.Model.Entities
         [ForeignKey(nameof(CustomerId))]
         public Account Customer { get; set; } = null!;
         public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
+
+        public const string CashOnDelivery = "CashOnDelivery";
+
+        /// <summary>Books costing this much or more are delivered free.</summary>
+        public static decimal DeliveryFeeFor(decimal booksTotal) => booksTotal >= 50m ? 0m : 5m;
     }
     public enum OrderStatus
     {
