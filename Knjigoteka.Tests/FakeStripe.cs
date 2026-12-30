@@ -23,6 +23,9 @@ public class FakeStripe : HttpMessageHandler
     /// <summary>While on, every call fails.</summary>
     public bool Down { get; set; }
 
+    /// <summary>While on, no call gets through at all.</summary>
+    public bool Unreachable { get; set; }
+
     public int RefundsOf(string payment) => Refunds.Count(r => r["payment_intent"] == payment);
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -32,6 +35,8 @@ public class FakeStripe : HttpMessageHandler
             .Select(pair => pair.Split('=', 2).Select(part => Uri.UnescapeDataString(part.Replace('+', ' '))).ToArray())
             .ToDictionary(pair => pair[0], pair => pair[1]);
 
+        if (Unreachable)
+            throw new HttpRequestException("No route to Stripe.");
         if (Down)
             return Error(HttpStatusCode.InternalServerError, "api_error");
 

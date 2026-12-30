@@ -6,8 +6,10 @@ using Knjigoteka.Model.Entities;
 namespace Knjigoteka.Tests;
 
 [Collection(ApiCollection.Name)]
-public class PaymentTests(ApiFixture api)
+public class PaymentTests(ApiFixture api) : IDisposable
 {
+    public void Dispose() => api.Clock.StoppedAt = null;
+
     [Theory]
     [InlineData(49.99, "5499")]
     [InlineData(50.00, "5000")]
@@ -18,6 +20,7 @@ public class PaymentTests(ApiFixture api)
 
         var sent = api.Payments.Payments[payment];
         Assert.Equal((cents, "eur"), (sent["amount"], sent["currency"]));
+        Assert.Equal("card", sent["payment_method_types[0]"]); // nothing that takes days to confirm
         Assert.Equal("sk_test_not_a_real_key", api.Payments.Key);
         Assert.Equal(OrderStatus.AwaitingPayment, await StatusOf(customer, order));
         Assert.Equal(1, await InWarehouse(book));
@@ -108,49 +111,37 @@ public class PaymentTests(ApiFixture api)
         var book = await api.NewBook(2);
         var now = api.Clock.GetUtcNow();
         api.Clock.StoppedAt = now.AddHours(1);
-        try
-        {
-            await admin.Create("/api/Order/expire", new { }); // other tests' unpaid orders, so only this one is counted
-            api.Clock.StoppedAt = now;
-            var (customer, order, _) = await CardOrder(book);
+        await admin.Create("/api/Order/expire", new { }); // other tests' unpaid orders, so only this one is counted
+        api.Clock.StoppedAt = now;
+        var (customer, order, _) = await CardOrder(book);
 
-            api.Clock.StoppedAt += TimeSpan.FromMinutes(59);
-            await admin.Create("/api/Order/expire", new { });
-            Assert.Equal(OrderStatus.AwaitingPayment, await StatusOf(customer, order));
-            Assert.Equal(1, await InWarehouse(book));
+        api.Clock.StoppedAt += TimeSpan.FromMinutes(59);
+        await admin.Create("/api/Order/expire", new { });
+        Assert.Equal(OrderStatus.AwaitingPayment, await StatusOf(customer, order));
+        Assert.Equal(1, await InWarehouse(book));
 
-            api.Clock.StoppedAt += TimeSpan.FromMinutes(1);
-            var runs = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => admin.Create("/api/Order/expire", new { })));
-            Assert.Equal(1, runs.Sum(r => r.Number("expired")));
-            Assert.Equal(0, (await admin.Create("/api/Order/expire", new { })).Number("expired"));
+        api.Clock.StoppedAt += TimeSpan.FromMinutes(1);
+        var runs = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => admin.Create("/api/Order/expire", new { })));
+        Assert.Equal(1, runs.Sum(r => r.Number("expired")));
+        Assert.Equal(0, (await admin.Create("/api/Order/expire", new { })).Number("expired"));
 
-            Assert.Equal(OrderStatus.Canceled, await StatusOf(customer, order));
-            Assert.Equal(2, await InWarehouse(book));
-        }
-        finally
-        {
-            api.Clock.StoppedAt = null;
-        }
+        Assert.Equal(OrderStatus.Canceled, await StatusOf(customer, order));
+        Assert.Equal(2, await InWarehouse(book));
     }
 
     // The hourly job is still to be built, so whatever needs the books notices by itself.
-    [Fact]
-    public async Task A_book_held_by_an_unpaid_order_can_be_bought_after_the_hour()
+    [Theory]
+    [InlineData("/api/Cart")]
+    [InlineData("/api/RestockRequests")]
+    public async Task A_book_held_by_an_unpaid_order_is_free_again_after_the_hour(string url)
     {
         var book = await api.NewBook(1);
         var (abandoned, order, _) = await CardOrder(book);
-        var next = await api.NewCustomerClient();
+        var next = url == "/api/Cart" ? await api.NewCustomerClient() : await api.Employee();
         api.Clock.StoppedAt = api.Clock.GetUtcNow().AddHours(1);
-        try
-        {
-            await next.Create("/api/Cart", new { bookId = book, quantity = 1 });
+        await next.Create(url, new { bookId = book, quantity = 1, quantityRequested = 1 });
 
-            Assert.Equal(OrderStatus.Canceled, await StatusOf(abandoned, order));
-        }
-        finally
-        {
-            api.Clock.StoppedAt = null;
-        }
+        Assert.Equal(OrderStatus.Canceled, await StatusOf(abandoned, order));
     }
 
     [Theory]
@@ -161,22 +152,15 @@ public class PaymentTests(ApiFixture api)
         var book = await api.NewBook(1);
         var (customer, order, payment) = await CardOrder(book);
         api.Clock.StoppedAt = api.Clock.GetUtcNow().AddHours(1);
-        try
-        {
-            if (alreadyCancelled)
-                await (await api.Admin()).Create("/api/Order/expire", new { });
+        if (alreadyCancelled)
+            await (await api.Admin()).Create("/api/Order/expire", new { });
 
-            Assert.Equal(HttpStatusCode.OK, await Confirm(payment));
-            Assert.Equal(HttpStatusCode.OK, await Confirm(payment));
+        Assert.Equal(HttpStatusCode.OK, await Confirm(payment));
+        Assert.Equal(HttpStatusCode.OK, await Confirm(payment));
 
-            Assert.Equal(OrderStatus.Canceled, await StatusOf(customer, order));
-            Assert.Equal(1, await InWarehouse(book));
-            Assert.Equal(1, api.Payments.RefundsOf(payment));
-        }
-        finally
-        {
-            api.Clock.StoppedAt = null;
-        }
+        Assert.Equal(OrderStatus.Canceled, await StatusOf(customer, order));
+        Assert.Equal(1, await InWarehouse(book));
+        Assert.Equal(1, api.Payments.RefundsOf(payment));
     }
 
     [Theory]
@@ -209,15 +193,18 @@ public class PaymentTests(ApiFixture api)
         Assert.Equal(refunds, api.Payments.Refunds.Count);
     }
 
-    [Fact]
-    public async Task While_stripe_is_down_a_card_order_is_refused_and_a_paid_one_stays_as_it_is()
+    [Theory]
+    [InlineData(false)] // Stripe answers with an error
+    [InlineData(true)] // the call never gets there
+    public async Task While_stripe_is_down_a_card_order_is_refused_and_a_paid_one_stays_as_it_is(bool unreachable)
     {
         var admin = await api.Admin();
         var book = await api.NewBook(2);
         var (customer, order, payment) = await CardOrder(book);
         await Confirm(payment);
         var next = await CustomerWithInCart(book, api);
-        api.Payments.Down = true;
+        api.Payments.Down = !unreachable;
+        api.Payments.Unreachable = unreachable;
         try
         {
             var checkout = await next.PostAsJsonAsync("/api/Order/checkout",
@@ -232,7 +219,7 @@ public class PaymentTests(ApiFixture api)
         }
         finally
         {
-            api.Payments.Down = false;
+            api.Payments.Down = api.Payments.Unreachable = false;
         }
     }
 

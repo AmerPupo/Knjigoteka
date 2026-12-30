@@ -163,21 +163,21 @@ namespace Knjigoteka.Services.Services
         {
             await ExpireUnpaidOrdersAsync(); // past the hour it is cancelled, whether or not anything had noticed
 
-            var order = _context.Orders.Where(o => o.PaymentIntentId == paymentIntentId);
-            var paid = await order.Where(o => o.Status == OrderStatus.AwaitingPayment)
+            var matching = _context.Orders.Where(o => o.PaymentIntentId == paymentIntentId);
+            var paid = await matching.Where(o => o.Status == OrderStatus.AwaitingPayment)
                 .ExecuteUpdateAsync(set => set.SetProperty(o => o.Status, OrderStatus.Pending));
 
             // Money for a cancelled order goes back. Anything else was handled before, or isn't a payment of ours.
-            if (paid == 0 && await order.AnyAsync(o => o.Status == OrderStatus.Canceled))
+            if (paid == 0 && await matching.AnyAsync(o => o.Status == OrderStatus.Canceled))
                 await _stripe.RefundAsync(paymentIntentId);
         }
 
         // Safe to call any number of times, also at the same moment.
         public async Task<int> ExpireUnpaidOrdersAsync()
         {
-            var orderedBy = _time.GetUtcNow().UtcDateTime - Order.PaymentWindow;
+            var cutoff = _time.GetUtcNow().UtcDateTime - Order.PaymentWindow;
             var due = await _context.Orders
-                .Where(o => o.Status == OrderStatus.AwaitingPayment && o.OrderDate <= orderedBy)
+                .Where(o => o.Status == OrderStatus.AwaitingPayment && o.OrderDate <= cutoff)
                 .Select(o => o.Id)
                 .ToListAsync();
 
@@ -211,6 +211,8 @@ namespace Knjigoteka.Services.Services
                     set.SetProperty(b => b.WarehouseStock, b => b.WarehouseStock + item.Quantity));
 
             // A pending card order is a paid one. If the refund fails, nothing above is saved.
+            // shortcut: if Stripe refunds but its answer or the commit is lost, the order stays pending and can still
+            // be approved; record refunds from Stripe's charge.refunded event before taking real money.
             if (from == OrderStatus.Pending)
             {
                 var payment = await _context.Orders.Where(o => o.Id == id).Select(o => o.PaymentIntentId).FirstAsync();

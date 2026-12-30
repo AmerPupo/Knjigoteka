@@ -24,6 +24,10 @@ _Avoid_: Central stock, main branch
 A purchase made in the mobile app and delivered to the customer from the central warehouse.
 _Avoid_: Sale, purchase
 
+**Awaiting payment**:
+A card order that Stripe hasn't confirmed as paid. It holds its books, and is cancelled if it isn't paid within an hour.
+_Avoid_: Unpaid, pending
+
 **Sale**:
 A purchase made in person at a branch and recorded by an employee.
 _Avoid_: Order, purchase

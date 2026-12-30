@@ -104,6 +104,7 @@ namespace Knjigoteka.Services.Services
         }
         public override async Task<RestockRequestResponse> Insert(RestockRequestCreate request)
         {
+            await _orders.ExpireUnpaidOrdersAsync();
             await using var transaction = await _context.Database.BeginTransactionAsync();
             await _context.EnsureNotClosingAsync(_accountContext.BranchId ?? throw new UnauthorizedAccessException());
 
