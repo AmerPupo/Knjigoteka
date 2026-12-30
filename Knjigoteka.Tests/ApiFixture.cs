@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 
@@ -48,23 +47,37 @@ public class ApiFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__ExpireMinutes", "60");
         Environment.SetEnvironmentVariable("Stripe__SecretKey", StripeKey);
         Environment.SetEnvironmentVariable("Stripe__WebhookSecret", WebhookSecret);
+        // A space, not nothing: nothing would let a developer's .env give a test with no queue a real one.
+        Environment.SetEnvironmentVariable("QSTASH_TOKEN", WithQueue ? FakeQueue.Token : " ");
+        Environment.SetEnvironmentVariable("QSTASH_URL", FakeQueue.Url);
+        Environment.SetEnvironmentVariable("EMAIL_SERVICE_URL", FakeQueue.EmailServiceUrl);
         Environment.SetEnvironmentVariable("Admin__Email", AdminEmail);
         Environment.SetEnvironmentVariable("Admin__Password", AdminPasswordSetting);
 
         if (WithSampleData)
             await ResetData();
 
-        // With no queue the real service runs on empty settings, so a developer's .env can't give it one.
         _api = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
-            host.ConfigureTestServices(services => services
-                .ConfigureDbContext<DatabaseContext>(options => options.AddInterceptors(Sql))
-                .AddSingleton<TimeProvider>(Clock)
-                .AddSingleton<Stripe.IHttpClient>(new Stripe.SystemNetHttpClient(
-                    new HttpClient(Payments), maxNetworkRetries: 0, enableTelemetry: false))
-                .AddSingleton<IRabbitMQService>(WithQueue
-                    ? new FakeQueue()
-                    : new RabbitMQService(new ConfigurationBuilder().Build()))));
+            host.ConfigureTestServices(services =>
+            {
+                services
+                    .ConfigureDbContext<DatabaseContext>(options => options.AddInterceptors(Sql))
+                    .AddSingleton<TimeProvider>(Clock)
+                    .AddSingleton<Stripe.IHttpClient>(new Stripe.SystemNetHttpClient(
+                        new HttpClient(Payments), maxNetworkRetries: 0, enableTelemetry: false));
+                services.AddHttpClient<EmailQueue>().ConfigurePrimaryHttpMessageHandler(() => Queue);
+            }));
+
+        // Started now, while the settings above are this fixture's: another one would change them.
+        // Without sample data the start is left to the test, which may expect it to fail.
+        if (WithSampleData)
+            _ = _api.Server;
     }
+
+    /// <summary>What the API asked the queue to deliver.</summary>
+    public FakeQueue Queue { get; } = new();
+
+    public string ConnectionString => _db.GetConnectionString();
 
     /// <summary>The queries the API sends to its database.</summary>
     public SqlLog Sql { get; } = new();
@@ -196,6 +209,10 @@ public class ApiFixture : IAsyncLifetime
             .EnsureSuccessStatusCode();
     }
 
+    /// <summary>Someone else reserves a copy. An alert can only be asked for when none is free.</summary>
+    public async Task TakeCopy(int bookId, int branchId) =>
+        await (await NewCustomerClient()).Create("/api/Reservations", new { bookId, branchId });
+
     /// <summary>The customer orders one copy, paying cash. Returns the order's id.</summary>
     public async Task<int> Order(HttpClient customer, int bookId)
     {
@@ -307,12 +324,6 @@ public class SqlLog : DbCommandInterceptor
         _reads.Enqueue(command.CommandText);
         return ValueTask.FromResult(result);
     }
-}
-
-/// <summary>The queue is faked: every message is taken and goes nowhere.</summary>
-public class FakeQueue : IRabbitMQService
-{
-    public bool Publish(string message) => true;
 }
 
 [CollectionDefinition(Name)]

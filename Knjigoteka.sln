@@ -9,7 +9,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Knjigoteka.Services", "Knji
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Knjigoteka.Model", "Knjigoteka.Model\Knjigoteka.Model.csproj", "{538FAB06-1C77-4AFF-9299-C46B6A52C1F2}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AvailabilityAlertEmailConsumer", "AvailabilityAlertEmailConsumer\AvailabilityAlertEmailConsumer.csproj", "{FF2342CA-872B-49F3-94C8-252A59CAE011}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Knjigoteka.EmailService", "Knjigoteka.EmailService\Knjigoteka.EmailService.csproj", "{FF2342CA-872B-49F3-94C8-252A59CAE011}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Knjigoteka.Tests", "Knjigoteka.Tests\Knjigoteka.Tests.csproj", "{EDFC1014-7892-4589-9FA8-09DF8A795995}"
 EndProject

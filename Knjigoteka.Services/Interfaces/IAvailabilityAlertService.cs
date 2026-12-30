@@ -14,6 +14,12 @@ namespace Knjigoteka.Services.Interfaces
         Task<List<AvailabilityAlertResponse>> GetMyAlertsAsync();
         Task<List<AvailabilityAlertResponse>> GetAllAsync();
         Task<bool> DeleteAsync(int id);
+
+        /// <summary>
+        /// A library copy became free: emails everyone waiting for it and removes their alerts.
+        /// Call after that change is saved. Never fails it.
+        /// </summary>
+        Task SendAsync(int bookId, int branchId);
     }
 
 }

@@ -18,35 +18,21 @@ services:
       timeout: 5s
       retries: 12
   
-  rabbitmq:
-    image: rabbitmq:3-management
-    restart: unless-stopped
-    environment:
-      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USERNAME}
-      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD}
-    ports:
-      - "5672:5672"
-      - "15672:15672"
+  qstash:
+    image: public.ecr.aws/upstash/qstash:latest # Upstash's local queue; online it is their service
+    command: qstash dev
     networks:
       - knjigoteka-network
-    volumes:
-      - rabbitmq-data:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "rabbitmqctl", "status"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-    user: "999:999"
-  
+
   knjigoteka-api:
     build:
       context: .
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings:DefaultConnection=Host=knjigoteka-db;Database=knjigoteka;Username=knjigoteka;Password=${POSTGRES_PASSWORD}
-      - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_USERNAME=${RABBITMQ_USERNAME}
-      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+      - QSTASH_URL=http://qstash:8080
+      - QSTASH_TOKEN=eyJVc2VySUQiOiJkZWZhdWx0VXNlciIsIlBhc3N3b3JkIjoiZGVmYXVsdFBhc3N3b3JkIn0= # the local queue's published token
+      - EMAIL_SERVICE_URL=http://knjigoteka-email:8080/emails
 
       - Admin__Email=${Admin__Email}
       - Admin__Password=${Admin__Password}
@@ -66,20 +52,20 @@ services:
     depends_on:
       knjigoteka-db:
         condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
+      qstash:
+        condition: service_started
     restart: unless-stopped
    
   
-  knjigoteka-subscriber:
+  knjigoteka-email:
     build:
-      context: .
-      dockerfile: AvailabilityAlertEmailConsumer/Dockerfile
+      context: ./Knjigoteka.EmailService
     environment:
-      - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_USERNAME=${RABBITMQ_USERNAME}
-      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
-      - RABBITMQ_QUEUE=${RABBITMQ_QUEUE}
+      - ConnectionStrings__DefaultConnection=Host=knjigoteka-db;Database=knjigoteka;Username=knjigoteka;Password=${POSTGRES_PASSWORD}
+      - EMAIL_SERVICE_URL=http://knjigoteka-email:8080/emails
+      # The local queue's published keys.
+      - QSTASH_CURRENT_SIGNING_KEY=sig_7kYjw48mhY7kAjqNGcy6cr29RJ6r
+      - QSTASH_NEXT_SIGNING_KEY=sig_5ZB6DVzB1wjE8S6rZ7eenA8Pdnhs
       - SMTP_USERNAME=${SMTP_USERNAME}
       - SMTP_HOST=${SMTP_HOST}
       - SMTP_PORT=${SMTP_PORT}
@@ -87,7 +73,7 @@ services:
     networks:
       - knjigoteka-network
     depends_on:
-      rabbitmq:
+      knjigoteka-db:
         condition: service_healthy
     restart: unless-stopped
 
@@ -97,6 +83,4 @@ networks:
 
 volumes:
   knjigoteka-db-data:
-    driver: local
-  rabbitmq-data:
     driver: local

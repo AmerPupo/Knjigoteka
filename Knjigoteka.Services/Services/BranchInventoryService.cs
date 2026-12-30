@@ -15,13 +15,13 @@ namespace Knjigoteka.Services.Services
     public class BranchInventoryService : IBranchInventoryService
     {
         private readonly DatabaseContext _context;
-        private readonly IRabbitMQService _rabbitMQ;
+        private readonly IAvailabilityAlertService _alerts;
         private readonly IReservationService _reservations;
 
-        public BranchInventoryService(DatabaseContext context, IRabbitMQService rabbitMQ, IReservationService reservations)
+        public BranchInventoryService(DatabaseContext context, IAvailabilityAlertService alerts, IReservationService reservations)
         {
             _context = context;
-            _rabbitMQ = rabbitMQ;
+            _alerts = alerts;
             _reservations = reservations;
         }
 
@@ -152,23 +152,8 @@ namespace Knjigoteka.Services.Services
                 await transaction.CommitAsync();
             }
 
-            if (await shelf.AnyAsync(x => x.LibraryCopies > 0 && x.CopiesForSale > 0))
-            {
-                var alerts = await _context.AvailabilityAlerts
-                    .Where(a => a.BookId == request.BookId && a.BranchId == branchId)
-                    .Include(a => a.Customer)
-                    .ToListAsync();
-
-                foreach (var alert in alerts)
-                {
-                    var payload = alert.Customer?.Email ?? "";
-                    if (!string.IsNullOrEmpty(payload) && !_rabbitMQ.Publish(payload))
-                        continue;
-                    _context.AvailabilityAlerts.Remove(alert);
-                }
-
-                await _context.SaveChangesAsync();
-            }
+            if (request.LibraryCopies > 0)
+                await _alerts.SendAsync(request.BookId, branchId);
         }
 
         public async Task<List<BranchInventoryResponse>> GetAvailabilityByBookIdAsync(int bookId)

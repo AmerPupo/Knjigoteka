@@ -13,16 +13,16 @@ public class LoanService : ILoanService
     private readonly DatabaseContext _context;
     private readonly IAccountContext _accountContext;
     private readonly IPenaltyPointService _penaltyPointService;
-    private readonly IRabbitMQService _rabbitMQ;
+    private readonly IAvailabilityAlertService _alerts;
     private readonly IReservationService _reservations;
     private readonly TimeProvider _time;
-    public LoanService(DatabaseContext context, IAccountContext accountContext, IPenaltyPointService penaltyPointService, IRabbitMQService rabbitMQ, IReservationService reservations, TimeProvider time)
+    public LoanService(DatabaseContext context, IAccountContext accountContext, IPenaltyPointService penaltyPointService, IAvailabilityAlertService alerts, IReservationService reservations, TimeProvider time)
     {
         _time = time;
         _context = context;
         _accountContext = accountContext;
         _penaltyPointService = penaltyPointService;
-        _rabbitMQ = rabbitMQ;
+        _alerts = alerts;
         _reservations = reservations;
     }
     public async Task<LoanResponse> CreateAsync(LoanCreate req)
@@ -114,18 +114,7 @@ public class LoanService : ILoanService
             await transaction.CommitAsync();
         }
 
-        var alerts = await _context.AvailabilityAlerts
-           .Where(a => a.BookId == loan.BookId && a.BranchId == loan.BranchId)
-           .Include(a => a.Customer)
-           .ToListAsync();
-
-        foreach (var alert in alerts)
-        {
-            if (_rabbitMQ.Publish(alert.Customer.Email))
-                _context.AvailabilityAlerts.Remove(alert);
-        }
-
-        await _context.SaveChangesAsync();
+        await _alerts.SendAsync(loan.BookId, loan.BranchId);
         return true;
     }
 
@@ -188,16 +177,21 @@ public class LoanService : ILoanService
         if (loan.ReturnedAt == null) await _context.EnsureNotRemovedAsync(branchId);
 
         // Only the call that removes a loan still out decides what happens to its copy.
+        var copyFreed = false;
         if (await mine.Where(l => l.ReturnedAt == null).ExecuteDeleteAsync() > 0)
         {
             // A pickup undone in time waits again and keeps holding the copy. Otherwise the copy goes back.
             if (loan.ReservationId is not int reservationId || !await _reservations.UnclaimAsync(reservationId))
+            {
                 await _context.Shelf(loan.BranchId, loan.BookId).ReturnLibraryCopyAsync();
+                copyFreed = true;
+            }
         }
         else
             await mine.ExecuteDeleteAsync();
 
         await transaction.CommitAsync();
+        if (copyFreed) await _alerts.SendAsync(loan.BookId, loan.BranchId);
         return true;
     }
 

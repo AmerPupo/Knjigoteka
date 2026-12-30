@@ -21,12 +21,14 @@ namespace Knjigoteka.Services.Services
         private readonly IPenaltyPointService _penaltyPointService;
         private readonly ILogger<ReservationService> _logger;
         private readonly TimeProvider _time;
+        private readonly IAvailabilityAlertService _alerts;
         public ReservationService(
                DatabaseContext context,
                IAccountContext accountContext,
                IPenaltyPointService penaltyPointService,
                ILogger<ReservationService> logger,
-               TimeProvider time)
+               TimeProvider time,
+               IAvailabilityAlertService alerts)
                : base(context)
         {
             _context = context;
@@ -34,6 +36,7 @@ namespace Knjigoteka.Services.Services
             _penaltyPointService = penaltyPointService;
             _logger = logger;
             _time = time;
+            _alerts = alerts;
         }
 
         protected override IQueryable<Reservation> AddInclude(IQueryable<Reservation> query)
@@ -188,6 +191,7 @@ namespace Knjigoteka.Services.Services
 
             await _context.Shelf(reservation.BranchId, reservation.BookId).ReturnLibraryCopyAsync();
             await transaction.CommitAsync();
+            await _alerts.SendAsync(reservation.BookId, reservation.BranchId);
             return true;
         }
 
@@ -221,6 +225,7 @@ namespace Knjigoteka.Services.Services
                 await _context.Shelf(reservation.BranchId, reservation.BookId).ReturnLibraryCopyAsync();
                 await _penaltyPointService.AddAsync(reservation.CustomerId, "Unclaimed reservation", deadline);
                 await transaction.CommitAsync();
+                await _alerts.SendAsync(reservation.BookId, reservation.BranchId);
                 expired++;
             }
 

@@ -91,6 +91,7 @@ public class BranchClosingTests(ApiFixture api) : IDisposable
         var admin = await api.Admin();
         var (branch, staff) = await NewStaffedBranch();
         var book = await NewStockedBook(staff, copiesForSale: 0, libraryCopies: 1); // leaves 4 in the warehouse
+        await api.TakeCopy(book, branch);
         var customer = await api.NewCustomerClient();
         await customer.Create("/api/AvailabilityAlert", new { bookId = book, branchId = branch });
         var pending = (await staff.Create("/api/RestockRequests", new { bookId = book, quantityRequested = 1 }))

@@ -65,8 +65,11 @@ public class OwnRecordTests(ApiFixture api)
     {
         var owner = await api.NewCustomerClient();
         var other = await api.NewCustomerClient();
-        var bookId = await BookId(owner, 0);
-        var me = await (await api.Employee()).Json("/api/Account/me");
+        var bookId = await api.NewBook(warehouseStock: 5);
+        var employee = await api.Employee();
+        await api.Restock(employee, bookId, 0, 1);
+        var me = await employee.Json("/api/Account/me");
+        await api.TakeCopy(bookId, me.Number("branchId"));
         await owner.Create("/api/Cart", new { bookId, quantity = 1 });
         var alert = await owner.Create("/api/AvailabilityAlert", new { bookId, branchId = me.Number("branchId") });
 
