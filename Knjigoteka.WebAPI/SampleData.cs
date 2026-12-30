@@ -192,19 +192,21 @@ namespace Knjigoteka.WebAPI
                     ReturnedAt = null
                 });
 
+            OrderItem[] ordered =
+            [
+                new() { BookId = books[0].Id, Quantity = 1, UnitPrice = books[0].Price },
+                new() { BookId = books[1].Id, Quantity = 1, UnitPrice = books[1].Price },
+            ];
+            var booksTotal = ordered.Sum(i => i.UnitPrice * i.Quantity);
             db.Orders.Add(new Order
             {
                 CustomerId = demoCustomer.Id,
                 OrderDate = DateTime.UtcNow.AddDays(-2),
                 DeliveryAddress = "Sample Street 123, Tuzla",
                 PaymentMethod = Order.CashOnDelivery,
-                DeliveryFee = 5, // the books cost less than 50
-                TotalAmount = 45,
-                OrderItems =
-                {
-                    new OrderItem { BookId = books[0].Id, Quantity = 1, UnitPrice = books[0].Price },
-                    new OrderItem { BookId = books[1].Id, Quantity = 1, UnitPrice = books[1].Price },
-                }
+                DeliveryFee = Order.DeliveryFeeFor(booksTotal),
+                TotalAmount = booksTotal + Order.DeliveryFeeFor(booksTotal),
+                OrderItems = ordered
             });
             db.PenaltyPoints.Add(new PenaltyPoint
             {

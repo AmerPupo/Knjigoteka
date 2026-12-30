@@ -27,7 +27,7 @@ namespace Knjigoteka.Services.Services
 
             // All or nothing: leaving before the commit puts back every copy already taken.
             await using var transaction = await _context.Database.BeginTransactionAsync();
-            await _context.HoldAccountAsync(customerId); // one cart can't become two orders
+            await _context.LockAccountAsync(customerId); // one cart can't become two orders
 
             // Always in the same order, so two orders for the same books can't wait for each other forever.
             var cart = await _context.CartItems
@@ -86,6 +86,7 @@ namespace Knjigoteka.Services.Services
             CustomerName = o.Customer != null ? o.Customer.FirstName + " " + o.Customer.LastName : "",
             Status = o.Status,
             PaymentMethod = o.PaymentMethod,
+            DeliveryAddress = o.DeliveryAddress,
             DeliveryFee = o.DeliveryFee,
             TotalAmount = o.TotalAmount,
             Items = o.OrderItems.Select(oi => new OrderItemResponse

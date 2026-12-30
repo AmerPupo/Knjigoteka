@@ -111,6 +111,8 @@ public class OrderTests(ApiFixture api)
         var admin = await api.Admin();
         var (customer, order, _) = await NewOrder();
         Assert.Equal(OrderStatus.Pending, await StatusOf(customer, order));
+        var listed = Assert.Single(await admin.Items("/api/Order"), o => o.Number() == order);
+        Assert.Equal("Test 1", listed.GetProperty("deliveryAddress").GetString()); // where to ship it
 
         (string Step, OrderStatus After)[] steps =
             [("approve", OrderStatus.Approved), ("ship", OrderStatus.Shipped), ("deliver", OrderStatus.Delivered)];
@@ -228,6 +230,25 @@ public class OrderTests(ApiFixture api)
 
             Assert.Equal([HttpStatusCode.Created, HttpStatusCode.BadRequest], answers.Select(a => a.StatusCode).Order());
             Assert.Equal(1, await InWarehouse(admin, book));
+        }
+    }
+
+    [Theory]
+    [InlineData("/api/Cart/{0}")]
+    [InlineData("/api/Cart")]
+    public async Task Emptying_the_cart_while_checking_out_is_never_a_server_error(string url)
+    {
+        for (var round = 0; round < ApiCalls.RaceRounds; round++)
+        {
+            var book = await api.NewBook(warehouseStock: 1);
+            var customer = await CustomerWithInCart(book);
+
+            var checkout = CheckOut(customer);
+            var removal = customer.Status(HttpMethod.Delete, string.Format(url, book));
+            await Task.WhenAll(checkout, removal);
+
+            Assert.Contains((await checkout).StatusCode, new[] { HttpStatusCode.Created, HttpStatusCode.BadRequest });
+            Assert.True((int)await removal < 500, $"removing answered {await removal}");
         }
     }
 

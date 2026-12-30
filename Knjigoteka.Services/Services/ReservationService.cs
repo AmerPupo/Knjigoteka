@@ -126,7 +126,7 @@ namespace Knjigoteka.Services.Services
 
         public async Task EnsureCanHoldAsync(int customerId, int bookId, string whoHas)
         {
-            await _context.HoldAccountAsync(customerId); // two of their requests at once are counted in turn
+            await _context.LockAccountAsync(customerId); // two of their requests at once are counted in turn
 
             if ((await _penaltyPointService.GetActiveAsync(customerId)).IsBlocked)
                 throw new InvalidOperationException($"{whoHas} {PenaltyPoint.ActiveToBlock} or more active penalty points.");
