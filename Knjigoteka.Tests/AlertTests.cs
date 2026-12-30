@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace Knjigoteka.Tests;
@@ -55,6 +56,8 @@ public class AlertTests(ApiFixture api) : IDisposable
         var (_, away) = await api.Branches();
         var (otherBook, _) = await NewLibraryBook();
         await api.Restock((await api.NewEmployee(away)).App, book, 0, 1);
+        await api.TakeCopy(book, away);
+        await api.TakeCopy(otherBook, branch);
         var (loan, employee) = await LendToAWalkIn(book);
         var customer = await Waiting(book, away);
         await Alert(customer, otherBook, branch);
@@ -174,12 +177,40 @@ public class AlertTests(ApiFixture api) : IDisposable
     }
 
     [Fact]
+    public async Task No_alert_is_taken_while_a_copy_is_free()
+    {
+        var (book, branch) = await NewLibraryBook();
+        var customer = await api.NewCustomerClient();
+
+        var response = await customer.PostAsJsonAsync("/api/AvailabilityAlert", new { bookId = book, branchId = branch });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("reserve", await response.Content.ReadAsStringAsync());
+        Assert.Empty(await customer.Items("/api/AvailabilityAlert/mine"));
+    }
+
+    [Fact]
+    public async Task A_copy_coming_back_at_the_same_moment_is_not_missed()
+    {
+        var (book, branch) = await NewLibraryBook();
+        await Reserve(await api.NewCustomerClient(), book, branch);
+        var customer = await api.NewCustomerClient();
+
+        var status = await api.SendDuring(
+            $"""UPDATE "BookBranches" SET "LibraryCopies" = 1 WHERE "BookId" = {book} AND "BranchId" = {branch}""",
+            () => customer.Status(HttpMethod.Post, "/api/AvailabilityAlert", new { bookId = book, branchId = branch }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, status); // it waited, and then saw the copy
+    }
+
+    [Fact]
     public async Task Asking_twice_at_once_makes_one_alert()
     {
         var (branch, _) = await api.Branches();
         for (var round = 0; round < ApiCalls.RaceRounds; round++)
         {
             var (book, _) = await NewLibraryBook();
+            await api.TakeCopy(book, branch);
             var customer = await api.NewCustomerClient();
             var ask = () => customer.Status(HttpMethod.Post, "/api/AvailabilityAlert", new { bookId = book, branchId = branch });
 

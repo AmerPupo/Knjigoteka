@@ -209,6 +209,10 @@ public class ApiFixture : IAsyncLifetime
             .EnsureSuccessStatusCode();
     }
 
+    /// <summary>Someone else reserves a copy. An alert can only be asked for when none is free.</summary>
+    public async Task TakeCopy(int bookId, int branchId) =>
+        await (await NewCustomerClient()).Create("/api/Reservations", new { bookId, branchId });
+
     /// <summary>The customer orders one copy, paying cash. Returns the order's id.</summary>
     public async Task<int> Order(HttpClient customer, int bookId)
     {

@@ -43,10 +43,15 @@ namespace Knjigoteka.Services.Services
                 throw new InvalidOperationException("You already have an availability alert for this book.");
 
             await _context.EnsureNotClosingAsync(dto.BranchId);
+            // A copy coming back at this moment is waited for, or waits until the alert is there to be sent.
+            await _context.Database.ExecuteSqlAsync(
+                $"""SELECT 1 FROM "BookBranches" WHERE "BranchId" = {dto.BranchId} AND "BookId" = {dto.BookId} FOR SHARE""");
             var bookBranch = await _context.Shelf(dto.BranchId, dto.BookId).OnOffer().FirstOrDefaultAsync();
 
             if (bookBranch == null || !bookBranch.SupportsLoans)
                 throw new InvalidOperationException("This book can't be borrowed at the selected branch.");
+            if (bookBranch.LibraryCopies > 0)
+                throw new InvalidOperationException("A copy is free at this branch now, so you can reserve it.");
 
             var alert = new AvailabilityAlert
             {

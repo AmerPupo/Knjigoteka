@@ -131,6 +131,7 @@ public class CatalogueTests(ApiFixture api)
         var book = await api.NewBook(warehouseStock: 5);
         await api.Restock(employee, book, copiesForSale: 0, libraryCopies: 1);
         await employee.Create("/api/RestockRequests", new { bookId = book, quantityRequested = 1 });
+        await api.TakeCopy(book, home);
         var customer = await api.NewCustomerClient();
         await customer.Create("/api/Cart", new { bookId = book, quantity = 1 });
         await customer.Create("/api/AvailabilityAlert", new { bookId = book, branchId = home });

@@ -16,12 +16,12 @@ public class QueueTests
             var admin = await api.Admin();
             var employee = await api.Employee();
             var (home, _) = await api.Branches();
-            var bookId = (await admin.Items("/api/Books"))[1].Number();
+            var bookId = await api.NewBook(warehouseStock: 10);
+            await api.Restock(employee, bookId, 0, 1);
+            var customerEmail = await (await api.NewCustomerClient()).Email();
+            var loan = await employee.Create("/api/Loans", new { bookId, customerEmail });
             var waiting = await api.NewCustomerClient();
             await waiting.Create("/api/AvailabilityAlert", new { bookId, branchId = home });
-            var customerEmail = await (await api.NewCustomerClient()).Email();
-
-            var loan = await employee.Create("/api/Loans", new { bookId, customerEmail });
             Assert.Equal(HttpStatusCode.OK,
                 await employee.Status(HttpMethod.Post, $"/api/Loans/{loan.Number()}/return"));
 
